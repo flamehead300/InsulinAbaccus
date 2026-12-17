@@ -3414,8 +3414,7 @@
     // kabs_rel captures continuous modifiers (BMI, HR, activity, sleep, hydration).
     // siteMultiplier is stored separately and applied here as a per-dose factor,
     // so the two can be tuned independently without double-counting.
-    function reconstructPK(logs, profile, sim) {
-      const nowMs = Date.now();
+    function reconstructPK(logs, profile, sim, nowMs = Date.now()) {
       let Q_sc = 0, Q_p = 0;
       logs.filter(l => l.insulinDose > 0).forEach(log => {
         const tau = (nowMs - new Date(log.timestamp).getTime()) / 3_600_000;
@@ -3442,8 +3441,7 @@
     //   R_c         — carbs in the gut, ready for blood absorption (grams) (2.3)
     // Each reservoir is initialised by forward-integrating the ODE from each
     // recent meal's timestamp to now, so the projection starts with accurate IC.
-    function reconstructMealState(logs, profile, sim) {
-      const nowMs = Date.now();
+    function reconstructMealState(logs, profile, sim, nowMs = Date.now()) {
       let delayedMeal = 0;
       let D_g = 0;
       let R_c = 0;
@@ -3565,6 +3563,11 @@
     //   • gastric emptying two-compartment model (D_g → R_c → G)  [2.3]
     //   • fat/protein delayed glucose release (delayedMeal → G)   [2.1]
     //   • travel uncertainty band (grows linearly over projection) [3.2]
+    function projectionStart(validation, latest, profile) {
+      if (!validation.bgErr && !validation.fsErr && validation.effBg != null) return validation.effBg;
+      return latest?.glucose ?? profile.targetBG;
+    }
+
     function simulateProjection(startG, pkState, sv0, currentInputs, profile, sim, hoursAhead = 4, mealState = {}) {
       const DT = 5 / 60;
       const steps = Math.round(hoursAhead / DT);
@@ -4072,7 +4075,7 @@
     }
 
     function computeBgAxisBounds(values, ui, {
-      minMgdl = 40, maxMgdl = BG_ENTRY_MAX, padMgdl = 20,
+      minMgdl = BG_ENTRY_MIN, maxMgdl = BG_ENTRY_MAX, padMgdl = 20,
     } = {}) {
       const step = isMmol(ui) ? 0.5 : 10;
       return computeNumericAxisBounds(values, {
@@ -4128,7 +4131,7 @@
     function buildSharedTimeSeriesInteraction() {
       // Time-scale charts in this app often mix sparse logged events with denser
       // derived series. Group tooltip items by actual x-position, not dataset index.
-      return { mode: 'x', axis: 'x', intersect: false };
+      return { mode: 'nearest', axis: 'x', intersect: false };
     }
 
     function createNowLinePlugin(id, centerMs, colors) {
@@ -5431,6 +5434,32 @@
         && Math.abs((endPt?.t ?? 0) - 2) < 1e-9;
       push('simulateProjection', cadenceOk && bounded, `pts=${proj.pts.length}/${expectedPts}, end=${endPt?.G}, t_end=${endPt?.t}`);
 
+      const t = Date.UTC(2026, 0, 1, 12);
+      const event = (offset, fields) => normalizeLogEntry({
+        timestamp: new Date(t + offset).toISOString(), ...fields,
+      }, 0);
+      const rows = [event(-90000, { bloodSugar: 160, carbs: 35 }),
+        event(-90000, { fingerstick: 120 }), event(-60000, { cgm: 145 })];
+      const pipeline = buildChartDataPipeline({
+        logs: rows, projection: proj.pts, profile: tProfile, sim: tSim, nowMs: t,
+      });
+      const history = pipeline.chart4.fusedSeries;
+      const markers = pipeline.chart1.series.flatMap(p => p.meta.mealInputs);
+      const forecast = c5_buildForecast(pipeline.chart2.series);
+      push('Exact readings and source priority', history.length === 2
+        && history[0].glucose === 120 && history[1].glucose === 145
+        && history[1].t - history[0].t === 30000
+        && c4_buildFusedSeries([...rows].reverse())[0]?.glucose === 120, history.map(p => p.glucose).join(', '));
+      push('Off-grid meal marker', markers.length === 1 && markers[0].x === t - 90000
+        && markers[0].y === 35, markers.length + ' markers');
+      push('Current input at target overrides history', projectionStart({ effBg: tProfile.targetBG },
+        history.at(-1), tProfile) === tProfile.targetBG && projectionStart({}, history.at(-1), tProfile) === 145,
+        'explicit vs missing input');
+      push('Forecast and bands match simulation', forecast.length === proj.pts.length
+        && forecast.every((p, i) => p.t === t + proj.pts[i].t * MS_PER_HOUR
+          && p.glucose === proj.pts[i].G && p.upper === proj.pts[i].band_upper
+          && p.lower === proj.pts[i].band_lower && p.glucose === pipeline.chart2.chartData.projectedBg[i]?.y),
+        forecast.length + ' points');
       return results;
     }
 
@@ -6339,10 +6368,14 @@
       const endMs = window.endMs ?? (now + CHART_WINDOW_MS);
       const dtMin = window.dtMin ?? CHART_DT_MINUTES;
       const timeline = c5_buildMealTimeline(logs, sim, startMs, endMs, dtMin);
-      const inputsByTime = new Map();
+      // Keep exact scatter timestamps even when they fall between simulation ticks.
+      const inputsByIndex = new Map();
+      const first = timeline.totalRate[0]?.x;
       timeline.inputPoints.forEach(pt => {
-        if (!inputsByTime.has(pt.x)) inputsByTime.set(pt.x, []);
-        inputsByTime.get(pt.x).push(pt);
+        const index = Math.max(0, Math.min(timeline.totalRate.length - 1,
+          Math.floor((pt.x - first) / (dtMin * 60000))));
+        if (!inputsByIndex.has(index)) inputsByIndex.set(index, []);
+        inputsByIndex.get(index).push(pt);
       });
       return timeline.totalRate.map((pt, idx) => normalizeMetricTimePoint({
         t: pt.x,
@@ -6352,7 +6385,7 @@
         meta: {
           D_g: safeNum(timeline.D_g[idx]?.y, 0),
           R_c: safeNum(timeline.R_c[idx]?.y, 0),
-          mealInputs: inputsByTime.get(pt.x) || [],
+          mealInputs: inputsByIndex.get(idx) || [],
         },
       }, {
         label: `chart1.series[${idx}]`,
@@ -6475,7 +6508,7 @@
                 backgroundColor: colorWithAlpha(colors.text, 0.08, '#ffffff'),
                 borderWidth: 2,
                 fill: true,
-                tension: 0.3,
+                tension: 0,
                 pointRadius: 0,
                 yAxisID: 'yRate',
               },
@@ -6486,7 +6519,7 @@
                 backgroundColor: colorWithAlpha(colors.success, 0.10, '#4ade80'),
                 borderWidth: 1.5,
                 fill: true,
-                tension: 0.3,
+                tension: 0,
                 pointRadius: 0,
                 yAxisID: 'yRate',
               },
@@ -6497,7 +6530,7 @@
                 backgroundColor: colorWithAlpha(colors.orange, 0.08, '#fb923c'),
                 borderWidth: 1.5,
                 fill: true,
-                tension: 0.3,
+                tension: 0,
                 pointRadius: 0,
                 yAxisID: 'yRate',
               },
@@ -6508,7 +6541,7 @@
                 borderWidth: 1.5,
                 borderDash: [5, 3],
                 fill: false,
-                tension: 0.3,
+                tension: 0,
                 pointRadius: 0,
                 yAxisID: 'yComp',
               },
@@ -6519,7 +6552,7 @@
                 borderWidth: 1.5,
                 borderDash: [5, 3],
                 fill: false,
-                tension: 0.3,
+                tension: 0,
                 pointRadius: 0,
                 yAxisID: 'yComp',
               },
@@ -6535,7 +6568,7 @@
                 labels: { color: colors.muted, font: { family: 'Share Tech Mono', size: 10 } },
               },
               tooltip: {
-                mode: 'x',
+                mode: 'nearest', axis: 'x',
                 intersect: false,
                 backgroundColor: colors.surface,
                 borderColor: colors.border,
@@ -6603,47 +6636,8 @@
 
     // Priority: fingerstick > cgm > bloodSugar (manual/unspecified)
     function c4_buildFusedSeries(logs, timeWindow = null, minBG = 20, maxBG = 600) {
-      if (!Array.isArray(logs) || !logs.length) return [];
-
-      // Group by normalized timestamp so imported offsets and alternate string formats
-      // collapse to one canonical observation bucket.
-      const groups = new Map();
-      for (const log of logs) {
-        if (!log || !log.timestamp) continue;
-        const tMs = getLogTimestampMs(log);
-        if (!Number.isFinite(tMs)) continue;
-        if (!groups.has(tMs)) groups.set(tMs, []);
-        groups.get(tMs).push(log);
-      }
-
-      const sorted = Array.from(groups.keys()).sort((a, b) => a - b);
-
-      const series = [];
-      for (const tMs of sorted) {
-        if (!isWithinChartWindow(tMs, timeWindow)) continue;
-        let selected = null, type = 'manual';
-        for (const log of groups.get(tMs)) {
-          const fs = Number(log.fingerstick);
-          const cgm = Number(log.cgm);
-          const bs = Number(log.bloodSugar);
-          if (selected === null && isFinite(fs) && fs >= minBG && fs <= maxBG) { selected = fs; type = 'fingerstick'; }
-          if (selected === null && isFinite(cgm) && cgm >= minBG && cgm <= maxBG) { selected = cgm; type = 'cgm'; }
-          if (selected === null && isFinite(bs) && bs >= minBG && bs <= maxBG) { selected = bs; type = 'manual'; }
-        }
-        if (selected !== null) {
-          series.push(normalizeMetricTimePoint({
-            t: tMs,
-            glucose: selected,
-            type,
-            iso: new Date(tMs).toISOString(),
-          }, {
-            label: 'chart4.fusedSeries.point',
-            timeKey: 't',
-            numericKeys: ['glucose'],
-          }));
-        }
-      }
-      return series;
+      return c4_buildObservedGlucoseContext(logs, timeWindow, minBG, maxBG)
+        .map(({ t, glucose, type }) => ({ t, glucose, type, iso: new Date(t).toISOString() }));
     }
 
     // Extracts raw scatter points per measurement type for the chart overlay.
@@ -6700,22 +6694,15 @@
       sortedTimes.forEach((tMs, idx) => {
         if (!isWithinChartWindow(tMs, timeWindow)) return;
 
-        let selected = null;
-        let type = 'manual';
-        let contextLog = null;
-        for (const log of groups.get(tMs)) {
-          const fs = Number(log.fingerstick);
-          const cgm = Number(log.cgm);
-          const bs = Number(log.bloodSugar);
-          if (selected === null && Number.isFinite(fs) && fs >= minBG && fs <= maxBG) {
-            selected = fs; type = 'fingerstick'; contextLog = log;
-          }
-          if (selected === null && Number.isFinite(cgm) && cgm >= minBG && cgm <= maxBG) {
-            selected = cgm; type = 'cgm'; contextLog = log;
-          }
-          if (selected === null && Number.isFinite(bs) && bs >= minBG && bs <= maxBG) {
-            selected = bs; type = 'manual'; contextLog = log;
-          }
+        let selected = null, type, contextLog;
+        // Apply source priority across the entire timestamp, independent of row order.
+        for (const key of ['fingerstick', 'cgm', 'bloodSugar']) {
+          contextLog = groups.get(tMs).find(row => row[key] != null
+            && Number.isFinite(Number(row[key])) && row[key] >= minBG && row[key] <= maxBG);
+          if (!contextLog) continue;
+          selected = Number(contextLog[key]);
+          type = key === 'bloodSugar' ? 'manual' : key;
+          break;
         }
 
         if (selected === null || !contextLog) return;
@@ -6771,7 +6758,7 @@
                 label: 'Fused BG (priority order)',
                 data: fusedDisplay,
                 borderColor: colors.orange, backgroundColor: 'transparent',
-                borderWidth: 2.5, pointRadius: 0, tension: 0.2, order: 1,
+                borderWidth: 2.5, pointRadius: 0, tension: 0, order: 1,
                 parsing: false,
               },
               {
@@ -6801,7 +6788,7 @@
             ],
           },
           options: {
-            responsive: true, maintainAspectRatio: false,
+            responsive: true, animation: false, maintainAspectRatio: false,
             parsing: false,
             interaction: buildSharedTimeSeriesInteraction(),
             plugins: {
@@ -6811,7 +6798,7 @@
                 },
               },
               tooltip: {
-                mode: 'x',
+                mode: 'nearest', axis: 'x',
                 intersect: false,
                 backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1,
                 titleColor: colors.text, bodyColor: colors.muted,
@@ -6889,7 +6876,7 @@
     //   [{ t, k_abs_mult, seff_mult, hepatic_factor, U_scalar }]
     function c3_buildModifierSeries(logs, profile, sim, liveMod = null, timeWindow = null, observedGlucose = null) {
       const centerMs = timeWindow?.centerMs ?? Date.now();
-      const observations = (Array.isArray(observedGlucose) && observedGlucose.length)
+      const observations = (Array.isArray(observedGlucose))
         ? observedGlucose
         : [...(logs || [])]
           .map(log => {
@@ -6992,7 +6979,7 @@
                 borderWidth: 2,
                 pointRadius: ctx => ctx.raw?.current ? 5 : 3,
                 pointHoverRadius: ctx => ctx.raw?.current ? 7 : 5,
-                tension: 0.3,
+                tension: 0,
                 yAxisID: 'yMod',
                 parsing: false,
               },
@@ -7002,7 +6989,7 @@
                 borderWidth: 2,
                 pointRadius: ctx => ctx.raw?.current ? 5 : 3,
                 pointHoverRadius: ctx => ctx.raw?.current ? 7 : 5,
-                tension: 0.3,
+                tension: 0,
                 yAxisID: 'yMod',
                 parsing: false,
               },
@@ -7012,7 +6999,7 @@
                 borderWidth: 2,
                 pointRadius: ctx => ctx.raw?.current ? 5 : 3,
                 pointHoverRadius: ctx => ctx.raw?.current ? 7 : 5,
-                tension: 0.3,
+                tension: 0,
                 yAxisID: 'yMod',
                 parsing: false,
               },
@@ -7022,14 +7009,14 @@
                 borderWidth: 2,
                 pointRadius: ctx => ctx.raw?.current ? 5 : 3,
                 pointHoverRadius: ctx => ctx.raw?.current ? 7 : 5,
-                tension: 0.3,
+                tension: 0,
                 yAxisID: 'yU',
                 parsing: false,
               },
             ],
           },
           options: {
-            responsive: true, maintainAspectRatio: false, parsing: false,
+            responsive: true, animation: false, maintainAspectRatio: false, parsing: false,
             interaction: buildSharedTimeSeriesInteraction(),
             plugins: {
               legend: {
@@ -7039,7 +7026,7 @@
                 },
               },
               tooltip: {
-                mode: 'x',
+                mode: 'nearest', axis: 'x',
                 intersect: false,
                 backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1,
                 titleColor: colors.text, bodyColor: colors.muted,
@@ -7053,7 +7040,7 @@
             scales: {
               x: buildSharedChartTimeScale(colors, timeWindow),
               yMod: {
-                type: 'linear', position: 'left', min: 0, max: 2,
+                type: 'linear', position: 'left', min: 0, suggestedMax: 2,
                 title: { display: true, text: '× baseline', color: colors.muted, font: { size: 9 } },
                 ticks: { color: colors.faint, font: { family: 'Share Tech Mono', size: 9 } },
                 grid: { color: colorWithAlpha(colors.border, 0.35, '#1e2d45') },
@@ -7093,7 +7080,7 @@
           t: nowMs + pt.t * 3_600_000,                            // absolute ms
           value: -(kS * seff_mult * pt.Qp) / 60,                  // mg/dL/min, negative
           qp: pt.Qp ?? 0,
-          meta: { glucose: pt.G ?? null },
+          meta: { glucose: pt.G, upper: pt.band_upper, lower: pt.band_lower },
         }, {
           label: `chart2.series[${i}]`,
           timeKey: 't',
@@ -7132,16 +7119,7 @@
         .filter(Boolean)
         .sort((a, b) => a.x - b.x), 'x');
 
-      const projectedBg = [...projectedBgCore];
-      const lastHistoryPoint = bgHistory.at(-1);
-      const firstProjectionPoint = projectedBgCore[0];
-      if (lastHistoryPoint && firstProjectionPoint) {
-        if (lastHistoryPoint.x < firstProjectionPoint.x) {
-          projectedBg.unshift({ x: lastHistoryPoint.x, y: lastHistoryPoint.y, rawBg: lastHistoryPoint.rawBg });
-        } else if (lastHistoryPoint.x === firstProjectionPoint.x) {
-          projectedBg[0] = { x: firstProjectionPoint.x, y: lastHistoryPoint.y, rawBg: lastHistoryPoint.rawBg };
-        }
-      }
+      const projectedBg = projectedBgCore;
 
       const seriesByTime = new Map((series || [])
         .map(pt => [Number(pt?.t), pt])
@@ -7193,8 +7171,6 @@
           y: glucoseRateForDisplayNumber(pt.y, ui),
         })).filter(pt => pt.y != null);
         const rateBounds = computeNumericAxisBounds(projRate.map(pt => pt.y), {
-          floor: glucoseRateForDisplayNumber(-3, ui),
-          ceil: glucoseRateForDisplayNumber(0.5, ui),
           step: isMmol(ui) ? 0.05 : 0.5,
           pad: glucoseRateForDisplayNumber(0.15, ui) ?? 0,
           includeZero: true,
@@ -7224,7 +7200,7 @@
                 type: 'line', label: 'BG history',
                 data: histBg,
                 borderColor: colors.text, backgroundColor: colorWithAlpha(colors.text, 0.04, '#e2e8f0'),
-                borderWidth: 2, pointRadius: 3, tension: 0.35, fill: true, yAxisID: 'yBG',
+                borderWidth: 2, pointRadius: 3, tension: 0, fill: true, yAxisID: 'yBG',
                 pointBackgroundColor: histBg.map(pt => bgColor(pt.rawBg)),
                 pointBorderColor: colors.bg, pointBorderWidth: 1,
                 parsing: false,
@@ -7234,7 +7210,7 @@
                 data: projectedBg,
                 borderColor: colorWithAlpha(colors.text, 0.45, '#e2e8f0'), backgroundColor: 'transparent',
                 borderWidth: 1.5, borderDash: [5, 4], pointRadius: 0,
-                tension: 0.3, fill: false, yAxisID: 'yBG',
+                tension: 0, fill: false, yAxisID: 'yBG',
                 parsing: false,
               },
               {
@@ -7249,7 +7225,7 @@
                 data: projQp,
                 borderColor: colors.purple, backgroundColor: 'transparent',
                 borderWidth: 1.5, borderDash: [3, 3], pointRadius: 0,
-                tension: 0.4, fill: false, yAxisID: 'yIns',
+                tension: 0, fill: false, yAxisID: 'yIns',
                 parsing: false,
               },
               {
@@ -7257,12 +7233,12 @@
                 data: projRate,
                 borderColor: colors.teal, backgroundColor: colorWithAlpha(colors.teal, 0.12, '#14b8a6'),
                 borderWidth: 2, fill: true, pointRadius: 0,
-                tension: 0.4, yAxisID: 'yRate', parsing: false,
+                tension: 0, yAxisID: 'yRate', parsing: false,
               },
             ],
           },
           options: {
-            responsive: true, maintainAspectRatio: false, parsing: false,
+            responsive: true, animation: false, maintainAspectRatio: false, parsing: false,
             interaction: buildSharedTimeSeriesInteraction(),
             plugins: {
               legend: {
@@ -7271,7 +7247,7 @@
                 },
               },
               tooltip: {
-                mode: 'x',
+                mode: 'nearest', axis: 'x',
                 intersect: false,
                 backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1,
                 titleColor: colors.text, bodyColor: colors.muted,
@@ -7328,110 +7304,14 @@
     }
 
     // -- E6. Chart 5 · Master Aggregator ------------------------------------------
-    // Aggregator only: consumes prepared Chart 1-4 series, aligns them on a common
-    // time base, and anchors its forecast to Chart 4 observations.
-    // Pure utility functions — no React, no physiology, only data fusion.
-
-    function c5_sampleSeries(series, t, key = 'value', def = 0) {
-      if (!Array.isArray(series) || !series.length) return def;
-      let last = def;
-      for (const pt of series) {
-        const ts = Number(pt.t);
-        if (!isFinite(ts)) continue;
-        if (ts > t) break;
-        if (pt[key] != null && isFinite(pt[key])) last = Number(pt[key]);
-      }
-      return last;
+    // Keep observations and forecasts separate. No inferred history or second simulation.
+    function c5_buildForecast(series) {
+      return series.map(({ t, meta }) => ({
+        t, glucose: meta.glucose, lower: meta.lower, upper: meta.upper,
+      }));
     }
 
-    function c5_sampleObserved(series, t, tolMs = 60000) {
-      if (!Array.isArray(series)) return null;
-      for (const pt of series) {
-        const ts = Number(pt.t);
-        if (!isFinite(ts)) continue;
-        if (Math.abs(ts - t) <= tolMs && pt.glucose != null && isFinite(pt.glucose))
-          return Number(pt.glucose);
-      }
-      return null;
-    }
-
-    function c5_initialGlucose(series, startTime) {
-      if (!Array.isArray(series) || !series.length) return null;
-      let best = null;
-      for (const pt of series) {
-        const ts = Number(pt.t);
-        if (!isFinite(ts)) continue;
-        if (ts <= startTime && pt.glucose != null && isFinite(pt.glucose)) best = Number(pt.glucose);
-      }
-      if (best !== null) return best;
-      for (const pt of series) {
-        if (pt.glucose != null && isFinite(pt.glucose)) return Number(pt.glucose);
-      }
-      return null;
-    }
-
-    function c5_buildAlignedTimes({ startTime, endTime, dtMinutes, seriesList = [] }) {
-      const times = new Set();
-      const dtMs = dtMinutes * 60000;
-      for (let t = startTime; t <= endTime + 1; t += dtMs) times.add(t);
-      seriesList.forEach(series => {
-        (series || []).forEach(pt => {
-          const ts = Number(pt?.t);
-          if (isFinite(ts) && ts >= startTime && ts <= endTime) times.add(ts);
-        });
-      });
-      return Array.from(times).sort((a, b) => a - b);
-    }
-
-    function c5_aggregate({ startTime, endTime, dtMinutes, chart1Series, chart2Series, chart3Series, chart4Series, cfg = {} }) {
-      const G_prod_base = cfg.G_prod_base ?? 0.12;
-      const k_basal = cfg.k_basal ?? 0.003;
-      const targetBG = cfg.targetBG ?? 100;
-      const u_base = cfg.u_base ?? 18;
-      const clampMin = cfg.clampMin ?? 40;
-      const clampMax = cfg.clampMax ?? 400;
-      const actualTolMs = cfg.actualTolMs ?? 500;
-
-      let G = c5_initialGlucose(chart4Series, startTime);
-      if (G === null) return { error: 'No Chart 4 glucose at or before startTime.' };
-
-      const combined = [], bands = [];
-      const times = c5_buildAlignedTimes({
-        startTime,
-        endTime,
-        dtMinutes,
-        seriesList: [chart1Series, chart2Series, chart3Series, chart4Series],
-      });
-      let prevT = startTime;
-
-      for (const t of times) {
-        const stepMinutes = t === startTime ? 0 : Math.max(0, (t - prevT) / 60000);
-        const mealRate = c5_sampleSeries(chart1Series, t, 'value', 0);
-        const insulinRate = c5_sampleSeries(chart2Series, t, 'value', 0);
-        const hepaticFac = c5_sampleSeries(chart3Series, t, 'hepatic_factor', 1.0);
-        const UScalar = c5_sampleSeries(chart3Series, t, 'U_scalar', 1.0);
-
-        const hepaticRate = G_prod_base * hepaticFac;
-        const basalPull = k_basal * (G - targetBG);
-        const netRate = mealRate + hepaticRate + insulinRate - basalPull;
-
-        if (stepMinutes > 0)
-          G = Math.min(clampMax, Math.max(clampMin, G + netRate * stepMinutes));
-
-        const observed = c5_sampleObserved(chart4Series, t, actualTolMs);
-        if (observed !== null) G = observed;
-
-        const horizHr = Math.max((t - startTime) / 3600000, 0.001);
-        const halfW = u_base * UScalar * Math.sqrt(horizHr);
-
-        combined.push({ t, glucose: G, mealRate, insulinRate, netRate, observedGlucose: observed });
-        bands.push({ t, lower: G - halfW, upper: G + halfW });
-        prevT = t;
-      }
-      return { combined, bands };
-    }
-
-    function Chart5AggregatorChart({ chart1Series, chart2Series, chart3Series, chart4Series, chart4Raw, profile, sim, ui, timeWindow }) {
+    function Chart5AggregatorChart({ chart1Series, chart2Series, chart4Series, chart4Raw, ui, timeWindow }) {
       const ref = useRef(null);
       const inst = useRef(null);
 
@@ -7439,35 +7319,17 @@
         if (!ref.current) return;
         const colors = getChartTheme(ui);
         const nowPlugin = createNowLinePlugin('nowLine_c5', timeWindow?.centerMs ?? Date.now(), colors);
-        const start = timeWindow?.windowStartMs ?? (Date.now() - CHART_WINDOW_MS);
-        const end = timeWindow?.windowEndMs ?? (Date.now() + CHART_WINDOW_MS);
-        if (!chart1Series.length || !chart2Series.length || !chart3Series.length || !chart4Series.length) return;
-
-        // Pull live values from profile/sim so the aggregator matches app settings.
-        // sim.k_basal is hr⁻¹; c5_aggregate Euler step is in minutes, so convert.
-        const targetBG = profile?.targetBG ?? 100;
-        const k_basal = (sim?.k_basal ?? 0.008) / 60;   // hr⁻¹ → min⁻¹
-        const u_base = sim?.u_base ?? 18;
-        const clampMin = profile?.lowBG ?? 40;
-
-        const result = c5_aggregate({
-          startTime: start, endTime: end, dtMinutes: timeWindow?.dtMinutes ?? CHART_DT_MINUTES,
-          chart1Series, chart2Series, chart3Series, chart4Series,
-          cfg: {
-            G_prod_base: 0.12, k_basal, targetBG,
-            u_base, clampMin, clampMax: BG_ENTRY_MAX, actualTolMs: 60000
-          },
-        });
-        if (result.error) { console.error('Chart5:', result.error); return; }
-
+        if (!chart4Series.length || !chart2Series.length) return;
+        const forecast = c5_buildForecast(chart2Series);
+        const history = chart4Series.map(p => ({ x: p.t, y: bgValueForDisplayNumber(p.glucose, ui) }));
         const cgmDisplay = (chart4Raw?.cgm || []).map(p => ({ ...p, y: bgValueForDisplayNumber(p.y, ui) }));
         const fingerstickDisplay = (chart4Raw?.fingerstick || []).map(p => ({ ...p, y: bgValueForDisplayNumber(p.y, ui) }));
         const manualDisplay = (chart4Raw?.manual || []).map(p => ({ ...p, y: bgValueForDisplayNumber(p.y, ui) }));
-        const bandUpper = result.bands.map(b => ({ x: b.t, y: bgValueForDisplayNumber(b.upper, ui) }));
-        const bandLower = result.bands.map(b => ({ x: b.t, y: bgValueForDisplayNumber(b.lower, ui) }));
-        const fusedDisplay = result.combined.map(p => ({ x: p.t, y: bgValueForDisplayNumber(p.glucose, ui) }));
-        const mealRateDisplay = result.combined.map(p => ({ x: p.t, y: glucoseRateForDisplayNumber(p.mealRate, ui) }));
-        const insulinRateDisplay = result.combined.map(p => ({ x: p.t, y: glucoseRateForDisplayNumber(p.insulinRate, ui) }));
+        const bandUpper = forecast.map(b => ({ x: b.t, y: bgValueForDisplayNumber(b.upper, ui) }));
+        const bandLower = forecast.map(b => ({ x: b.t, y: bgValueForDisplayNumber(b.lower, ui) }));
+        const fusedDisplay = forecast.map(p => ({ x: p.t, y: bgValueForDisplayNumber(p.glucose, ui) }));
+        const mealRateDisplay = chart1Series.map(p => ({ x: p.t, y: glucoseRateForDisplayNumber(p.value, ui) }));
+        const insulinRateDisplay = chart2Series.map(p => ({ x: p.t, y: glucoseRateForDisplayNumber(p.value, ui) }));
         const bgBounds = computeBgAxisBounds([
           ...cgmDisplay.map(p => p.y),
           ...fingerstickDisplay.map(p => p.y),
@@ -7480,8 +7342,6 @@
           ...mealRateDisplay.map(p => p.y),
           ...insulinRateDisplay.map(p => p.y),
         ], {
-          floor: glucoseRateForDisplayNumber(-2, ui),
-          ceil: glucoseRateForDisplayNumber(2.5, ui),
           step: isMmol(ui) ? 0.05 : 0.5,
           pad: glucoseRateForDisplayNumber(0.15, ui) ?? 0,
           includeZero: true,
@@ -7531,10 +7391,14 @@
                 parsing: false,
               },
               {
-                label: 'Fused BG (Ch5)',
+                label: 'BG history', data: history, borderColor: colors.accent,
+                borderWidth: 2, pointRadius: 0, order: 3, yAxisID: 'yBG',
+              },
+              {
+                label: 'Projected BG', borderDash: [5, 4],
                 data: fusedDisplay,
                 borderColor: colors.accent, borderWidth: 2.5, pointRadius: 0,
-                tension: 0.25, order: 3, yAxisID: 'yBG',
+                tension: 0, order: 3, yAxisID: 'yBG',
                 parsing: false,
               },
               {
@@ -7542,7 +7406,7 @@
                 data: mealRateDisplay,
                 borderColor: colors.success, backgroundColor: colorWithAlpha(colors.success, 0.08, '#4ade80'),
                 borderWidth: 1.5, fill: true, pointRadius: 0,
-                tension: 0.25, order: 6, yAxisID: 'yRate',
+                tension: 0, order: 6, yAxisID: 'yRate',
                 parsing: false,
               },
               {
@@ -7550,13 +7414,13 @@
                 data: insulinRateDisplay,
                 borderColor: colors.purple, backgroundColor: colorWithAlpha(colors.purple, 0.08, '#a78bfa'),
                 borderWidth: 1.5, fill: true, pointRadius: 0,
-                tension: 0.25, order: 7, yAxisID: 'yRate',
+                tension: 0, order: 7, yAxisID: 'yRate',
                 parsing: false,
               },
             ],
           },
           options: {
-            responsive: true, maintainAspectRatio: false,
+            responsive: true, animation: false, maintainAspectRatio: false,
             parsing: false,
             interaction: buildSharedTimeSeriesInteraction(),
             plugins: {
@@ -7567,7 +7431,7 @@
                 },
               },
               tooltip: {
-                mode: 'x',
+                mode: 'nearest', axis: 'x',
                 intersect: false,
                 backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1,
                 titleColor: colors.text, bodyColor: colors.muted,
@@ -7603,7 +7467,7 @@
         });
 
         return () => { if (inst.current) { inst.current.destroy(); inst.current = null; } };
-      }, [chart1Series, chart2Series, chart3Series, chart4Series, chart4Raw, profile, sim, timeWindow, ui]);
+      }, [chart1Series, chart2Series, chart4Series, chart4Raw, timeWindow, ui]);
 
       if (!chart4Series.length)
         return <div className="es"><div className="ei">📈</div>Need Chart 4 glucose observations to anchor forecast</div>;
@@ -7780,8 +7644,9 @@
           dtMin: dtMinutes,
         });
         const chart2Series = c2_buildInsulinSeries(projection, profile, sim, liveMod, centerMs);
-        const actualGlucoseSource = c4_buildActualGlucoseSource(logs, timeWindow);
-        const observedGlucoseContext = c4_buildObservedGlucoseContext(logs, timeWindow);
+        const historyWindow = { ...timeWindow, windowEndMs: centerMs };
+        const actualGlucoseSource = c4_buildActualGlucoseSource(logs, historyWindow);
+        const observedGlucoseContext = c4_buildObservedGlucoseContext(logs, historyWindow);
         const chart2Data = c2_buildInsulinChartData(logs, projection, chart2Series, actualGlucoseSource.fusedSeries, timeWindow, centerMs);
         const chart3Series = c3_buildModifierSeries(logs, profile, sim, liveMod, timeWindow, observedGlucoseContext);
         const chart4Raw = {
@@ -8022,10 +7887,14 @@
       }, []);
 
       // -- Derived physiologic state (memoised) --------------------------------------
-      const sv = useMemo(() => computeStateVars(logs, profile, sim), [logs, profile, sim]);
-      const pkState = useMemo(() => reconstructPK(logs, profile, sim), [logs, profile, sim]);
-      const mealState = useMemo(() => reconstructMealState(logs, profile, sim), [logs, profile, sim]);
-      const timeHour = new Date().getHours() + new Date().getMinutes() / 60;
+      // One timestamp for elapsed state, the forecast origin and all five axes.
+      const [tick, setTick] = useState(Date.now);
+      const snapshotMs = useMemo(() => Date.now(), [logs, profile, sim, tick]);
+      const sv = useMemo(() => computeStateVars(logs, profile, sim, snapshotMs), [logs, profile, sim, snapshotMs]);
+      const pkState = useMemo(() => reconstructPK(logs, profile, sim, snapshotMs), [logs, profile, sim, snapshotMs]);
+      const mealState = useMemo(() => reconstructMealState(logs, profile, sim, snapshotMs), [logs, profile, sim, snapshotMs]);
+      const snapshot = new Date(snapshotMs);
+      const timeHour = snapshot.getHours() + snapshot.getMinutes() / 60;
 
       const hrNum = safeNum(hr, profile.HR_ref);
       const paNum = ACTIVITY_LEVELS[paiX].mets;
@@ -8115,15 +7984,18 @@
           setTIOB(Math.round(list.reduce((a, l) => a + l.rem, 0) * 100) / 100);
         };
         run();
-        const id = setInterval(run, 30_000);
+        const id = setInterval(() => { setTick(Date.now()); run(); }, 30_000);
         return () => clearInterval(id);
       }, [logs, profile, sim]);
 
       // -- Forward projection --------------------------------------------------------
+      const latestReading = useMemo(() => c4_buildFusedSeries(logs, {
+        windowStartMs: snapshotMs - CHART_WINDOW_MS, windowEndMs: snapshotMs,
+      }).at(-1), [logs, snapshotMs]);
+      const startG = projectionStart(entryValidation, latestReading, profile);
       const { pts: projection, U_scalar: projUScalar } = useMemo(() => {
-        const startG = effBgNum !== profile.targetBG ? effBgNum : (logs[0]?.bloodSugar || profile.targetBG);
         return simulateProjection(startG, pkState, sv, inp, profile, sim, CHART_PROJECTION_HOURS, mealState);
-      }, [effBgNum, pkState, sv, inp, profile, sim, logs, mealState]);
+      }, [startG, pkState, sv, inp, profile, sim, mealState]);
 
       // Low-risk routing choice: keep legacy chartTab IDs ('bg', 'c2', 'c3', 'c4', 'c5')
       // while the canonical ownership model stays Chart 1-5 as documented above.
@@ -8135,9 +8007,9 @@
           profile,
           sim,
           liveMod,
-          nowMs: Date.now(),
+          nowMs: snapshotMs,
         });
-      }, [tab, logs, projection, profile, sim, liveMod]);
+      }, [tab, logs, projection, profile, sim, liveMod, snapshotMs]);
       const {
         chart1,
         chart2,
@@ -8572,6 +8444,7 @@
           {/* Legacy tab IDs are intentionally preserved for this refactor:
               bg = Chart 5 aggregator, c2 = Chart 2, c3 = Chart 3, c4 = Chart 4, c5 = Chart 1 meal view. */}
           {tab === 'charts' && (<>
+            {chartPipeline.meta.error && <div role="alert" className="warn-full">Chart calculation failed. Check the log timestamps and numeric values.</div>}
             <div className="chart-tabs">
               {[
                 ['bg', '📈 BG & Forecast'],
@@ -8591,15 +8464,12 @@
                 <Chart5AggregatorChart
                   chart1Series={aggregator.chart1Series}
                   chart2Series={aggregator.chart2Series}
-                  chart3Series={aggregator.chart3Series}
                   chart4Series={aggregator.chart4Series}
                   chart4Raw={aggregator.chart4Raw}
-                  profile={profile}
-                  sim={sim}
                   ui={ui}
                   timeWindow={chartPipeline.meta} />
                 <div className="note" style={{ marginTop: '8px' }}>
-                  Fused BG trace anchored to real observations (Chart 4) with meal (green) and insulin (purple) contributions on secondary axis. Uncertainty band widens with horizon. Meal absorption and insulin rates derived from your logged entries.
+                  Solid lines connect recorded readings. The dashed forecast and shaded uncertainty band use the same simulation as the entry screen. Meal and insulin rates use the right axis.
                 </div>
               </div>
             )}

@@ -59,7 +59,7 @@ class Protocol(unittest.TestCase):
             self.assertEqual(len(a.read(5)[0]),1)
             a.db.close()
             a=p.Archive(path,'A')
-            self.assertEqual(a.read(1)[0][0]['sgv'],109)
+            self.assertEqual(a.read(1)[0][0]['mgDl'],109)
             a.db.close()
             with self.assertRaises(p.BridgeError):
                 p.Archive(path,'B')
@@ -80,7 +80,7 @@ class Loopback(unittest.TestCase):
     def test_access(self):
         s=self.start(p.LIVE,0)
         self.assertEqual(s.server_address[0],'127.0.0.1')
-        def get(headers,method='GET',path='/api/v1/entries/sgv.json?count=1'):
+        def get(headers,method='GET',path='/bridge/glucose?count=1'):
             conn=http.client.HTTPConnection(*s.server_address,timeout=3)
             conn.request(method,path,headers=headers)
             res=conn.getresponse()
@@ -89,13 +89,14 @@ class Loopback(unittest.TestCase):
             self.assertIsNone(res.getheader('Access-Control-Allow-Origin'))
             return res.status,body
         auth={'Authorization':'Bearer '+s.secret}
+        self.assertEqual(get(auth,path='/api/v1/entries/sgv.json?count=1')[0],404)
         self.assertEqual(get({})[0],401)
         self.assertEqual(get(auth|{'Host':'example.invalid'})[0],403)
         self.assertEqual(get(auth|{'Origin':'https://example.invalid'})[0],403)
         self.assertEqual(get(auth,'POST')[0],501)
         self.assertEqual(get(auth,path='/phone.py')[0],404)
         self.assertNotIn(s.secret.encode(),get({},path='/')[1])
-        self.assertEqual(json.loads(get(auth)[1])[0]['sgv'],101)
+        self.assertEqual(json.loads(get(auth)[1])[0]['mgDl'],101)
 
     @unittest.skipUnless(os.getenv('TEST_BROWSER'),'set TEST_BROWSER=1 to include Chromium')
     def test_browser(self):

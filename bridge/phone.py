@@ -50,7 +50,7 @@ class Follower:
                                         request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         self.headers = {'Accept': 'application/json', 'Content-Type': 'application/json',
                         'version': version, 'product': 'llu.android',
-                        'User-Agent': 'InsulinAbaccus/14.1 (LibreLinkUp reader)'}
+                        'User-Agent': 'InsulinAbaccus/14.2 (LibreLinkUp reader)'}
         self.patient = None
 
     def call(self, path, payload=None):
@@ -173,7 +173,7 @@ class Archive:
         with self.lock:
             rows = self.db.execute('SELECT t,v FROM samples WHERE t BETWEEN ? AND ? ORDER BY t DESC LIMIT ?',
                                    (now - 7 * DAY, now, count)).fetchall()
-            return ([{'type': 'sgv', 'units': 'mg/dL', 'date': t, 'sgv': v} for t, v in rows],
+            return ([{'timestampMs': t, 'mgDl': v} for t, v in rows],
                     self.status, self.last)
 
 
@@ -222,11 +222,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403)
         if self.path == '/':
             return self.reply(200, s.page, 'text/html')
-        if not self.path.startswith('/api/v1/entries/sgv.json?'):
+        if not self.path.startswith('/bridge/glucose?'):
             return self.reply(404)
         if not secrets.compare_digest(self.headers.get('Authorization', '').encode(), ('Bearer '+s.secret).encode()):
             return self.reply(401)
-        match = re.fullmatch(r'/api/v1/entries/sgv.json\?count=([1-9][0-9]{0,3})', self.path)
+        match = re.fullmatch(r'/bridge/glucose\?count=([1-9][0-9]{0,3})', self.path)
         if not match:
             return self.reply(400)
         rows, status, last = s.archive.read(min(int(match[1]), 2000))
@@ -237,8 +237,8 @@ class Handler(BaseHTTPRequestHandler):
 
 def server(archive, mode, port):
     page = PAGE.read_bytes()
-    if b'phoneBridge' not in page:
-        raise BridgeError('Use the bundled v14.1 HTML.')
+    if b'/bridge/glucose?' not in page:
+        raise BridgeError('Use the bundled v14.2 HTML.')
     s = ThreadingHTTPServer(('127.0.0.1', port), Handler)
     s.archive, s.page, s.mode = archive, page, mode
     s.secret = secrets.token_urlsafe(32)

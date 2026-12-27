@@ -1,6 +1,6 @@
-# Libre 3 phone bridge · InsulinAbaccus 14.1
+# Libre 3 phone bridge · InsulinAbaccus 14.2
 
-This optional US-only reader hosts the diary and its small, read-only Nightscout-compatible feed on your Android phone. You do not need to deploy a full Nightscout server. The bridge does **not** pair to your sensor. Abbott's app uploads to LibreLinkUp over the internet. Termux checks the follower account and Chrome reads the local history.
+This optional US-only reader hosts the diary and its private read-only history on your Android phone. The bridge does **not** pair to your sensor. Abbott's app uploads to LibreLinkUp over the internet. Termux checks the follower account and Chrome reads the local history.
 
 **Use the Abbott app or meter for monitoring and treatment.** This unofficial bridge is for retrospective review. It has no glucose alarms, dosing controls or guaranteed delivery. A successful sync can return an old reading. The private LibreLinkUp interface can change or refuse access.
 
@@ -44,10 +44,10 @@ Open the **entire** new link on port 17841 in Chrome. Protect it like a password
 ## Limits and storage
 
 - Only the US region and explicit mg/dL values with UTC factory times are supported. The bridge ignores malformed, ambiguous or future data. Conflicts stop the affected batch. Reads the shared graph every five minutes with backoff. A cloud session failure may require restarting the server. Gaps during outages may not be recoverable. The app checks the local cache about once per visible minute. It does not automatically fill log forms.
-- Local GET /api/v1/entries/sgv.json?count=288 requires the per-run bearer key. No write endpoints. The app can fetch up to 2,000 available samples. The server checks Host and Origin, sets no cross-origin grants, and binds to IPv4 loopback only.
+- Local GET /bridge/glucose?count=288 requires the per-run bearer key. Each sample contains timestampMs (Unix milliseconds) and mgDl (integer glucose). No write endpoints. The app can fetch up to 2,000 available samples. The server checks Host and Origin, sets no cross-origin grants, and binds to IPv4 loopback only.
 - The private Termux database at ~/.insulinabaccus/history.sqlite stores a connection fingerprint and timestamp/value pairs. It prunes data older than seven days on startup and successful writes. The browser keeps its own unencrypted diary until you remove it. Protect your phone and backups. Browser removal does not erase the Termux copy. Stop the server before managing files. Do not switch people in one browser profile.
-- The optional remote Nightscout workflow in the downloaded HTML still works separately. The special localhost workflow is restricted to this bundled server and ports.
-- The protocol is based on community interoperability reports, including [nightscout-librelink-up](https://github.com/timoschlueter/nightscout-librelink-up). This project is independent of Abbott and Nightscout. This version has not been validated with a live account or physical sensor.
+- Sync is restricted to the bundled loopback server. This unofficial reader has not been validated with a live account or physical sensor.
+
 
 ## Offline checks
 

@@ -1810,90 +1810,6 @@
       }
     }
 
-    /* -- CGM Live Feed (Nightscout) ----------------------------------------------- */
-    .cgm-badge {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 6px;
-      max-width: 100%;
-      padding: 5px 11px;
-      border-radius: 8px;
-      font-family: var(--mono);
-      font-size: 12px;
-      line-height: 1;
-      transition: all .3s;
-    }
-
-    .cgm-badge.live {
-      background: rgba(0, 212, 255, .08);
-      border: 1px solid rgba(0, 212, 255, .28);
-    }
-
-    .cgm-badge.stale {
-      background: rgba(251, 191, 36, .08);
-      border: 1px solid rgba(251, 191, 36, .28);
-    }
-
-    .cgm-badge.error {
-      background: rgba(255, 107, 107, .08);
-      border: 1px solid rgba(255, 107, 107, .28);
-    }
-
-    .cgm-badge.polling {
-      background: rgba(100, 116, 139, .06);
-      border: 1px solid rgba(100, 116, 139, .2);
-    }
-
-    .cgm-trend-bar-wrap {
-      display: flex;
-      align-items: flex-end;
-      gap: 2px;
-      height: 28px;
-    }
-
-    .cgm-trend-bar {
-      border-radius: 2px 2px 0 0;
-      min-height: 3px;
-      transition: height .3s;
-    }
-
-    .cgm-field-pill {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      padding: 7px 11px;
-      border-radius: 8px;
-      background: rgba(0, 212, 255, .06);
-      border: 1px solid rgba(0, 212, 255, .2);
-      margin-bottom: 6px;
-      font-family: var(--mono);
-      font-size: 12px;
-      flex-wrap: wrap;
-    }
-
-    @keyframes cgmPulse {
-
-      0%,
-      100% {
-        opacity: 1;
-        transform: scale(1);
-      }
-
-      50% {
-        opacity: .4;
-        transform: scale(.7);
-      }
-    }
-
-    .cgm-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      animation: cgmPulse 2s ease-in-out infinite;
-      flex-shrink: 0;
-    }
-
     /* ── Unit suffix inputs ──────────────────────────────────────────────────── */
     .input-unit-wrap {
       display: flex;
@@ -2228,14 +2144,13 @@
     const STORE_SIM = 'it_sim_v10';
     const STORE_UI = 'it_ui_v10';
     const STORE_LOGS = 'it_logs_v10';
-    const STORE_CGM = 'it_cgm_v10'; // Nightscout CGM config
     const RESET_STATE_FLAG = 'resetState';
 
     function maybeResetStoredStateFromUrl() {
       try {
         const params = new URLSearchParams(window.location.search);
         if (params.get(RESET_STATE_FLAG) !== '1') return false;
-        [STORE_PROFILE, STORE_SIM, STORE_UI, STORE_LOGS, STORE_CGM].forEach(key => localStorage.removeItem(key));
+        [STORE_PROFILE, STORE_SIM, STORE_UI, STORE_LOGS, 'it_cgm_v10'].forEach(key => localStorage.removeItem(key));
         return true;
       } catch {
         return false;
@@ -2265,37 +2180,6 @@
     const ACTIVE_IOB_EPSILON_U = 1e-6;
     const IOB_STACK_WARN_U = 2;
     const CALIBRATION_MIN_LOGS = 10;
-
-    // -- CGM / Nightscout defaults -------------------------------------------------
-    // authMethod: 'secret' = SHA-1 hashed API_SECRET header (most common)
-    //             'token'  = ?token= query param (Nightscout access tokens)
-    //             'none'   = no auth (public Nightscout instances)
-    const DEFAULT_CGM_CONFIG = {
-      enabled: false,
-      url: '',
-      authMethod: 'secret',
-      apiSecret: '',
-      token: '',
-      pollMins: 5,
-      autoFill: true,
-    };
-
-    // Direction arrow glyphs and colours — Nightscout standard strings.
-    const NS_ARROW = {
-      DoubleUp: '⬆⬆',
-      SingleUp: '⬆',
-      FortyFiveUp: '↗',
-      Flat: '→',
-      FortyFiveDown: '↘',
-      SingleDown: '⬇',
-      DoubleDown: '⬇⬇',
-      'NOT COMPUTABLE': '?',
-      'RATE OUT OF RANGE': '⚡',
-    };
-    const NS_ARROW_CLR = {
-      DoubleUp: '#ef4444', SingleUp: '#ef4444', FortyFiveUp: '#fbbf24',
-      Flat: '#4ade80', FortyFiveDown: '#fbbf24', SingleDown: '#ef4444', DoubleDown: '#ef4444',
-    };
 
 
     // -------------------------------------------------------------------------------
@@ -3026,92 +2910,6 @@
       }
       return merged;
     }
-
-    // -- Nightscout / CGM utilities ------------------------------------------------
-
-    // SHA-1 hex digest — required by Nightscout API-secret header spec.
-    // Uses Web Crypto API (SubtleCrypto), available in all modern browsers.
-    async function sha1Hex(str) {
-      const buf = await crypto.subtle.digest('SHA-1', new TextEncoder().encode(str));
-      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
-    // Build auth headers / URL for a Nightscout request.
-    async function buildNSAuth(cfg, url) {
-      const headers = {};
-      let finalUrl = url;
-      if (cfg.authMethod === 'secret' && cfg.apiSecret) {
-        headers['api-secret'] = await sha1Hex(cfg.apiSecret);
-      } else if (cfg.authMethod === 'token' && cfg.token) {
-        const sep = finalUrl.includes('?') ? '&' : '?';
-        finalUrl += `${sep}token=${encodeURIComponent(cfg.token)}`;
-      }
-      return { finalUrl, headers };
-    }
-
-    // Fetch the most-recent CGM entry from Nightscout.
-    async function fetchNSLatest(cfg) {
-      const base = cfg.url.replace(/\/+$/, '');
-      const { finalUrl, headers } = await buildNSAuth(cfg, `${base}/api/v1/entries/current.json`);
-      let res;
-      try {
-        res = await fetch(finalUrl, { headers, mode: 'cors' });
-      } catch (netErr) {
-        const msg = netErr.message || '';
-        if (msg.toLowerCase().includes('fetch') || msg.toLowerCase().includes('network')) {
-          throw new Error('cors_or_network');
-        }
-        throw new Error(netErr.message || 'Network error');
-      }
-      if (res.status === 401) throw new Error('Auth failed — check your API secret or token');
-      if (res.status === 403) throw new Error('Forbidden — API secret may be wrong');
-      if (res.status === 404) throw new Error('Not found — check the Nightscout URL');
-      if (!res.ok) throw new Error(`Server error (HTTP ${res.status})`);
-      const raw = await res.json();
-      const e = Array.isArray(raw) ? raw[0] : raw;
-      if (!e || !e.sgv) throw new Error('No CGM reading in response');
-      const mills = e.mills || e.date || Date.now();
-      return {
-        sgv: Math.round(e.sgv),
-        direction: e.direction || 'Flat',
-        device: (e.device || 'cgm').toLowerCase(),
-        noise: e.noise ?? 0,
-        timestamp: e.dateString || new Date(mills).toISOString(),
-        mills,
-      };
-    }
-
-    // Fetch last N CGM entries for the mini-trend display (non-fatal on error).
-    async function fetchNSHistory(cfg, count = 12) {
-      const base = cfg.url.replace(/\/+$/, '');
-      const { finalUrl, headers } = await buildNSAuth(cfg, `${base}/api/v1/entries.json?count=${count}`);
-      const res = await fetch(finalUrl, { headers, mode: 'cors' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const raw = await res.json();
-      return (Array.isArray(raw) ? raw : [raw])
-        .filter(e => e && e.sgv)
-        .map(e => ({
-          sgv: Math.round(e.sgv),
-          direction: e.direction || 'Flat',
-          mills: e.mills || e.date || Date.now(),
-          timestamp: e.dateString || new Date(e.mills || e.date).toISOString(),
-        }))
-        .sort((a, b) => a.mills - b.mills);
-    }
-
-    // Friendly device label from the raw Nightscout device string.
-    function deviceLabel(device = '') {
-      const d = device.toLowerCase();
-      if (d.includes('libre')) return '🩺 FreeStyle Libre';
-      if (d.includes('dexcom')) return '🟢 Dexcom';
-      if (d.includes('medtronic')) return '🔵 Medtronic';
-      if (d.includes('xdrip') || d.includes('xdripjs')) return '📱 xDrip+';
-      if (d.includes('spike')) return '📱 Spike';
-      if (d.includes('tidepool')) return '🌊 Tidepool';
-      if (d) return `📡 ${device}`;
-      return '📡 CGM';
-    }
-
 
     // -------------------------------------------------------------------------------
     //  C.  PHYSIOLOGIC MODEL FUNCTIONS
@@ -4533,7 +4331,7 @@
       doseRes, liveMod, totalIOB,
       actualDose, setActualDose,
       canLogDose, logDisabledReason,
-      cgmReading, ui,
+      ui,
       onLog,
     }) {
       const [bpmOpen, setBpmOpen] = useState(false);
@@ -4548,26 +4346,6 @@
       return (
         <div className="card">
           <div className="ct">➕ New Entry</div>
-
-          {/* -- CGM live reading pill (shown when Nightscout feed is active) -- */}
-          {cgmReading && (
-            <div className="cgm-field-pill">
-              <span className="cgm-dot" style={{ background: (Date.now() - cgmReading.mills) < 10 * 60_000 ? '#00d4ff' : '#fbbf24' }} />
-              <span style={{ color: 'var(--ac)', fontWeight: 600 }}>
-                {formatBgForDisplay(cgmReading.sgv, ui, isMmol(ui) ? 1 : 0)}
-              </span>
-              <span style={{ color: 'var(--td)', fontFamily: 'var(--mono)', fontSize: '11px' }}>{bgUnitLabel(ui)}</span>
-              <span style={{ color: NS_ARROW_CLR[cgmReading.direction] || 'var(--td)' }}>{NS_ARROW[cgmReading.direction] || '→'}</span>
-              <span style={{ color: 'var(--td)' }}>{deviceLabel(cgmReading.device)}</span>
-              <span style={{ color: 'var(--tm)', marginLeft: 'auto', fontSize: '11px' }}>
-                {Math.round((Date.now() - cgmReading.mills) / 60_000)} min ago
-              </span>
-              <button className="btn bg_ bsm" style={{ padding: '3px 9px', fontSize: '11px' }}
-                onClick={() => setBg(formatBgForDisplay(cgmReading.sgv, ui, isMmol(ui) ? 1 : 0))}>
-                Use
-              </button>
-            </div>
-          )}
 
           {/* -- BG / Carbs / HR -- */}
           <div className="fg">
@@ -5669,7 +5447,7 @@
       );
     }
 
-    function SettingsPanel({ profile, setProfile, sim, setSim, ui, setUi, logs, showT, cgmCfg, setCgmCfg }) {
+    function SettingsPanel({ profile, setProfile, sim, setSim, ui, setUi, logs, showT }) {
       const [showAdv, setAdv] = useState(false);
 
       return (
@@ -5938,90 +5716,6 @@
               <SField label="k_carb_abs — gut→blood rate (mg/dL/g/hr)" k="k_carb_abs" s={sim} set={setSim} step="0.1" />
             </div>
           </>)}
-
-          {/* CGM / Nightscout */}
-          <div className="sst">📡 CGM Live Feed - Nightscout REST</div>
-          <div className="note" style={{ marginBottom: '12px', lineHeight: '1.9' }}>
-            Reads glucose data from your own Nightscout instance via its public REST API. Works with
-            Dexcom, FreeStyle Libre, Medtronic, xDrip+, Spike, Tidepool, and any other CGM that
-            uploads to Nightscout. This app only reads a cloud copy of your data — it never touches
-            the CGM receiver, transmitter, or phone app directly.
-          </div>
-          <div className="sg">
-            {/* Enable toggle */}
-            <div className={`slp blue-on ${cgmCfg.enabled ? 'on' : ''}`} style={{ gridColumn: '1/-1' }}
-              onClick={() => setCgmCfg(x => ({ ...x, enabled: !x.enabled }))}>
-              <div className={`trk blue-on ${cgmCfg.enabled ? 'on' : ''}`}><div className="thm" /></div>
-              <span className="slplbl">Enable Nightscout CGM polling</span>
-            </div>
-
-            {cgmCfg.enabled && (<>
-              {/* URL */}
-              <div className="fi" style={{ gridColumn: '1/-1' }}>
-                <label>Nightscout URL <span title="Your Nightscout base URL, e.g. https://mynightscout.herokuapp.com" style={{ cursor: 'help', opacity: .7 }}>?</span></label>
-                <input type="url" placeholder="https://yournightscout.example.com"
-                  value={cgmCfg.url}
-                  onChange={e => setCgmCfg(x => ({ ...x, url: e.target.value.trim() }))} />
-              </div>
-
-              {/* Auth method */}
-              <div className="fi" style={{ gridColumn: '1/-1' }}>
-                <label>Authentication</label>
-                <div className="pal3">
-                  {[['secret', '🔑 API Secret'], ['token', '🎟 Token'], ['none', '🌐 None (public)']].map(([val, lbl]) => (
-                    <button key={val} className={`pab ${cgmCfg.authMethod === val ? 'on' : ''}`}
-                      onClick={() => setCgmCfg(x => ({ ...x, authMethod: val }))}>
-                      {lbl}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {cgmCfg.authMethod === 'secret' && (
-                <div className="fi" style={{ gridColumn: '1/-1' }}>
-                  <label>API Secret <span title="The plain-text API_SECRET you set in Nightscout. It is hashed to SHA-1 before being sent — never stored in plain text on a server." style={{ cursor: 'help', opacity: .7 }}>?</span></label>
-                  <input type="password" placeholder="Your Nightscout API_SECRET"
-                    value={cgmCfg.apiSecret}
-                    onChange={e => setCgmCfg(x => ({ ...x, apiSecret: e.target.value }))} />
-                </div>
-              )}
-              {cgmCfg.authMethod === 'token' && (
-                <div className="fi" style={{ gridColumn: '1/-1' }}>
-                  <label>Access Token <span title="A Nightscout access token (Admin Tools → Add new subject). Appended as ?token=… to the request URL." style={{ cursor: 'help', opacity: .7 }}>?</span></label>
-                  <input type="password" placeholder="yoursubject-xxxxxxxxxxxxxxxxxxxx"
-                    value={cgmCfg.token}
-                    onChange={e => setCgmCfg(x => ({ ...x, token: e.target.value }))} />
-                </div>
-              )}
-
-              {/* Poll interval */}
-              <div className="fi">
-                <label>Poll every (minutes)</label>
-                <input type="number" min="1" max="60" step="1"
-                  value={cgmCfg.pollMins}
-                  onChange={e => setCgmCfg(x => ({ ...x, pollMins: Math.max(1, parseInt(e.target.value) || 5) }))} />
-              </div>
-
-              {/* Auto-fill toggle */}
-              <div className="fi" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' }}>
-                <div className={`slp blue-on ${cgmCfg.autoFill ? 'on' : ''}`}
-                  onClick={() => setCgmCfg(x => ({ ...x, autoFill: !x.autoFill }))}>
-                  <div className={`trk blue-on ${cgmCfg.autoFill ? 'on' : ''}`}><div className="thm" /></div>
-                  <span className="slplbl">Auto-fill BG field from CGM</span>
-                </div>
-              </div>
-
-              {/* How it works */}
-              <div className="note" style={{ gridColumn: '1/-1', marginTop: '4px', lineHeight: '1.9' }}>
-                <strong style={{ color: 'var(--td)' }}>ℹ️ How it works:</strong><br />
-                1. Your CGM sensor → transmits to your phone app (Dexcom, LibreLink, xDrip+, etc.) as normal.<br />
-                2. Your phone app → uploads readings to your Nightscout server in the cloud.<br />
-                3. This app → polls <code style={{ color: 'var(--ac)', fontSize: '11px' }}>/api/v1/entries/current.json</code> every {cgmCfg.pollMins} min.<br />
-                ✓ Nothing is altered. No Bluetooth, no receiver pairing, no CGM app modification.<br />
-                Supported: Dexcom G5/G6/G7/ONE | FreeStyle Libre 1/2/3 | Medtronic 640G/670G/770G | xDrip+ | Spike | Glimp
-              </div>
-            </>)}
-          </div>
 
           <div className="div" />
           <div className="row">
@@ -7782,18 +7476,12 @@
         try { return normalizeLogCollection(JSON.parse(localStorage.getItem(STORE_LOGS) || '[]'), 'stored-log'); }
         catch { return []; }
       });
-      const [cgmCfg, setCgmCfg] = useState(() => loadStored(STORE_CGM, DEFAULT_CGM_CONFIG));
 
       // -- UI state -----------------------------------------------------------------
       const [tab, setTab] = useState('log');
       const [chartTab, setChartTab] = useState('bg');
       const [showCustomUi, setShowCustomUi] = useState(false);
       const [toast, setToast] = useState(null);
-      // CGM runtime state (not persisted)
-      const [cgmStatus, setCgmStatus] = useState('idle'); // idle|polling|live|stale|error
-      const [cgmReading, setCgmReading] = useState(null); // latest reading object
-      const [cgmHistory, setCgmHistory] = useState([]);   // last ~12 readings for mini-trend
-
       // -- Entry form state (one state var per form field) ---------------------------
       const [bg, setBg] = useState('');
       const [fs, setFs] = useState('');
@@ -7850,36 +7538,6 @@
         else root.style.removeProperty('--glow');
       }, [ui.customColors, ui.theme]);
       useEffect(() => { localStorage.setItem(STORE_LOGS, JSON.stringify(logs)); }, [logs]);
-      useEffect(() => { localStorage.setItem(STORE_CGM, JSON.stringify(cgmCfg)); }, [cgmCfg]);
-
-      // -- CGM polling effect --------------------------------------------------------
-      useEffect(() => {
-        if (!cgmCfg.enabled || !cgmCfg.url) { setCgmStatus('idle'); return; }
-
-        async function poll() {
-          setCgmStatus('polling');
-          try {
-            const reading = await fetchNSLatest(cgmCfg);
-            setCgmReading(reading);
-            // Stale if reading is >15 min old
-            const ageMin = (Date.now() - reading.mills) / 60_000;
-            setCgmStatus(ageMin > 15 ? 'stale' : 'live');
-            // Auto-fill BG field if enabled and field is empty
-            if (cgmCfg.autoFill) {
-              setBg(prev => prev === '' ? formatBgForDisplay(reading.sgv, ui, isMmol(ui) ? 1 : 0) : prev);
-            }
-            // Fetch history for mini-trend (non-fatal)
-            fetchNSHistory(cgmCfg, 12).then(h => setCgmHistory(h)).catch(() => { });
-          } catch (err) {
-            setCgmStatus('error');
-          }
-        }
-
-        poll(); // immediate first fetch
-        const intervalMs = Math.max(1, cgmCfg.pollMins) * 60_000;
-        const id = setInterval(poll, intervalMs);
-        return () => clearInterval(id);
-      }, [cgmCfg.enabled, cgmCfg.url, cgmCfg.authMethod, cgmCfg.apiSecret, cgmCfg.token, cgmCfg.pollMins, cgmCfg.autoFill, ui]);
 
       const showT = (msg, type = 'ok') => setToast({ msg, type, id: Date.now() });
       useEffect(() => {
@@ -8094,35 +7752,6 @@
               </div>
             </div>
             <div className="hdr-actions">
-              {/* CGM badge — only when enabled */}
-              {cgmCfg.enabled && cgmCfg.url && (
-                <div className={`cgm-badge ${cgmStatus === 'live' ? 'live' : cgmStatus === 'stale' ? 'stale' : cgmStatus === 'error' ? 'error' : 'polling'}`}
-                  title={cgmReading ? `${deviceLabel(cgmReading.device)} - ${Math.round((Date.now() - cgmReading.mills) / 60_000)} min ago` : 'Waiting for CGM data…'}>
-                  <span className="cgm-dot" style={{ background: cgmStatus === 'live' ? '#00d4ff' : cgmStatus === 'stale' ? '#fbbf24' : cgmStatus === 'error' ? '#ff6b6b' : '#64748b' }} />
-                  {cgmReading ? (
-                    <>
-                      <span style={{ color: cgmStatus === 'live' ? 'var(--ac)' : cgmStatus === 'stale' ? 'var(--y)' : 'var(--td)', fontWeight: 600 }}>
-                        {formatBgForDisplay(cgmReading.sgv, ui, isMmol(ui) ? 1 : 0)}
-                      </span>
-                      <span style={{ color: 'var(--td)', fontFamily: 'var(--mono)', fontSize: '10px' }}>{bgUnitLabel(ui)}</span>
-                      <span style={{ color: NS_ARROW_CLR[cgmReading.direction] || 'var(--td)' }}>{NS_ARROW[cgmReading.direction] || '→'}</span>
-                      {cgmHistory.length > 1 && (
-                        <div className="cgm-trend-bar-wrap">
-                          {cgmHistory.slice(-8).map((pt, i) => {
-                            const lo = Math.min(...cgmHistory.slice(-8).map(x => x.sgv));
-                            const hi = Math.max(...cgmHistory.slice(-8).map(x => x.sgv));
-                            const range = Math.max(hi - lo, 20);
-                            const h = Math.round(4 + ((pt.sgv - lo) / range) * 20);
-                            return <div key={i} className="cgm-trend-bar" style={{ width: '4px', height: `${h}px`, background: bgColor(pt.sgv) }} />;
-                          })}
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <span style={{ color: 'var(--td)' }}>📡 {cgmStatus === 'polling' ? 'Connecting…' : cgmStatus === 'error' ? 'Error' : '—'}</span>
-                  )}
-                </div>
-              )}
               <button
                 className="mode-btn"
                 onClick={() => setUi(x => {
@@ -8215,7 +7844,6 @@
               actualDose={actualDose} setActualDose={setActualDose}
               canLogDose={canLogDose}
               logDisabledReason={logDisabledReason}
-              cgmReading={cgmReading}
               onLog={handleLog}
             />
 
@@ -8604,7 +8232,6 @@
               sim={sim} setSim={setSim}
               ui={ui} setUi={setUi}
               logs={logs} showT={showT}
-              cgmCfg={cgmCfg} setCgmCfg={setCgmCfg}
             />
           )}
 

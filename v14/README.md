@@ -1,4 +1,4 @@
-# InsulinAbaccus v14
+# InsulinAbaccus v14.2
 
 Download **InsulinAbaccus-14.html** from this folder, then open the downloaded file in a browser. The GitHub file preview does not run the application. No build, account or CDN is required. The manual diary works offline. This is an experimental diary with no dose calculator, insulin-on-board estimate, live prediction, alarm service or automated delivery. Use the original CGM and your care plan for treatment decisions.
 
@@ -10,9 +10,7 @@ Download **InsulinAbaccus-14.html** from this folder, then open the downloaded f
 
 ## Sync
 
-Use your own HTTPS Nightscout origin and a dedicated read-only token in Sync. The app only sends GET requests to /api/v1/entries/sgv.json with count and optional token. Nightscout servers and proxies may log token-bearing URLs. Never enter a master secret. No token is written to the diary or exports. Disconnect or reload to clear the app's in-memory connection. Browser password managers are separate.
-
-The uploader must already be sending mg/dL SGV records. File previews and CORS may prevent connections. Use a trusted HTTPS origin permitted by your server if necessary. Do not make a private site public to enable sync. Connect imports up to 1,000 recent samples. Further visible-tab refreshes request 288 every 5 minutes. Longer offline gaps may remain. Timestamps must be valid, neither future nor older than 90 days for new syncs. SGV must be an integer from 20 to 600. Conflicting samples at one timestamp do not overwrite stored values. Readings older than 15 minutes are flagged stale. Reconnect after reloading. No background service or direct Libre integration.
+Open the [Termux bridge](../bridge/README.md) link for automatic Libre 3 history. The standalone file only reads local diary data and imports. The browser accepts synced readings only from its own phone server, with a per-session key. Older v14 synced records retain their timestamps and glucose values under Synced CGM. They cannot be distinguished by original provider. Disconnect pauses browser updates. Stop Termux with Ctrl+C to stop upstream checks.
 
 ## Capture and review
 
@@ -24,7 +22,7 @@ The uploader must already be sending mg/dL SGV records. File previews and CORS m
 
 ## Source and checks
 
-Adapted from InsulinAbaccus c44c2f7 and the InsulinTrack v13 sensor diary. The earlier v13.3 release remains intact. Install Python Playwright and Chromium and run the checks from this folder.
+Adapted from InsulinAbaccus c44c2f7 and the InsulinTrack v13 sensor diary. The legacy v13.3 file supports manual export. Install Python Playwright and Chromium and run the checks from this folder.
 
 ```sh
 python -m pip install playwright
@@ -33,4 +31,4 @@ python check_v14.py
 python check_sensors.py
 ```
 
-Set CHROME_BIN to a compatible local Chromium executable if needed. Tests use isolated browser storage, mock Nightscout, synthetic data and simulated sensor inputs. Real devices, real servers, clinical accuracy and treatment safety are outside these checks.
+Set CHROME_BIN to a compatible local Chromium executable if needed. Tests use isolated browser storage, legacy backup fixtures, synthetic data and simulated sensor inputs. Real devices, real servers, clinical accuracy and treatment safety are outside these checks.

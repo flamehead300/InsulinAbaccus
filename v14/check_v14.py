@@ -22,21 +22,21 @@ with sync_playwright() as pw:
   p.click('#'+btn)
   assert 'NaN' not in p.inner_text('#fiction')
  assert not rows()
+ p.get_by_role('button',name='Sync',exact=True).click()
+ assert not p.locator('#host,#token,#connect').count()
+ assert ev("!client && !phoneBridge")
  ev("""()=>{
  const n=Date.now();
- window.fetch=async(url,opts)=>{
- window.requestInfo=[url.origin,url.pathname,url.searchParams.has('token'),opts.credentials,opts.redirect];
- return {ok:true,json:async()=>[...Array.from({length:160},(_,i)=>({sgv:100+i,date:n-(160-i)*300000})),{sgv:100,date:n-160*300000},{sgv:73},{sgv:120,date:n+1e7},{date:n,sgv:9},{date:n,sgv:130,units:'mmol/L'}]}}
+ const legacy=Array.from({length:160},(_,i)=>{
+ const t=n-(160-i)*300000;
+ return {source:"Nightscout",id:"ns-"+t,timestamp:new Date(t).toISOString(),cgm:100+i}
+ });
+ const data=JSON.stringify({version:14,entries:legacy});
+ merge(data);
+ merge(data);
  }""")
- p.get_by_role('button',name='Sync',exact=True).click()
- p.fill('#host','http://fake.invalid')
- p.click('#connect')
- assert not rows()
- p.fill('#host','https://fake.invalid');p.fill('#token','synthetic-only')
- p.click('#connect');p.wait_for_function('entries.length===160')
- assert ev('requestInfo')==['https://fake.invalid','/api/v1/entries/sgv.json',True,'omit','error']
- p.click('#refresh')
- assert len(rows())==160 and ev("!localStorage.getItem(key).includes('synthetic-only') && !$('cgm').value")
+ assert len(rows())==160 and ev("entries.every(r=>r.source==='Synced CGM' && r.id==='cgm-'+Date.parse(r.timestamp)) && !$('cgm').value")
+ assert ev("""()=>[{}, {timestampMs:Date.now()+1e7,mgDl:100},{timestampMs:Date.now(),mgDl:9},{timestampMs:Date.now(),mgDl:130,units:'mmol/L'}].every(x=>!glucoseRow(x,Date.now()))""")
  assert ev("analyze(entries,Date.now(),30).metrics[0].mae===0")
  assert ev("analyze(entries,Date.now(),30).metrics[0].baseline===6")
  assert ev("analyze(entries,Date.now(),30).metrics.every(m=>Number.isFinite(m.modelMAE)&&m.n>0)")
@@ -51,16 +51,15 @@ with sync_playwright() as pw:
  ev("refreshStatus()")
  p.click('text=History')
  p.click('text=Review')
- p.get_by_role('button',name='Sync',exact=True).click();p.click('#disconnect')
- assert ev("!client&&!$('token').value")
+ p.get_by_role('button',name='Sync',exact=True).click()
  ev("window.temp=JSON.stringify({version:14,entries})")
- p.click('#clearNS')
+ p.click('#clearSynced')
  assert not rows()
  ev('merge(temp)');assert len(rows())==160
- p.click('#clearNS')
- ev("""()=>{window.fetch=async()=>({ok:true,json:async()=>[{date:Date.now()-3600000,sgv:125}]})}""")
- p.click('#connect');p.wait_for_function("document.querySelector('#readout').textContent.includes('STALE')")
- p.click('#disconnect');p.click('#clearNS');p.click('.tab')
+ p.click('#clearSynced')
+ ev("commit([glucoseRow({timestampMs:Date.now()-3600000,mgDl:125},Date.now())])")
+ assert 'STALE' in p.inner_text('#readout')
+ p.click('#clearSynced');p.click('.tab')
  assert not rows()
  save()
  assert not rows()

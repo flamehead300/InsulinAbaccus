@@ -6,7 +6,7 @@
     <title>InsulinAbaccus · Daily log</title>
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; connect-src https:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+      content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
     />
     <style>
       /* ── Design tokens ─────────────────────────────────────────────────────────── */
@@ -517,7 +517,7 @@
           <span class="logo">IA</span>
           <div>
             <b class="at">InsulinAbaccus</b>
-            <div class="as">Diary · v14</div>
+            <div class="as">Diary · v14.2</div>
           </div>
         </div>
         <span class="badge" id="linkState">Local</span>
@@ -527,7 +527,7 @@
         ><button class="tab">Backup</button><button class="tab">Sensors</button
         ><button class="tab">Review</button><button class="tab">Sync</button>
       </nav>
-      <p id="readout"></p>
+      <p id="bridgeBadge" role="status" hidden style="border:1px solid var(--y);padding:10px;border-radius:10px;color:var(--y);margin:8px 0"></p><p id="readout"></p>
       <p id="recent"></p>
       <div id="status" role="status"></div>
       <section>
@@ -594,7 +594,7 @@
               <option>Physical work</option>
               <option>Below 70</option>
               <option>Legacy</option>
-              <option>Nightscout</option>
+              <option>Synced CGM</option>
               <option>Diary only</option>
             </select>
           </div>
@@ -757,33 +757,12 @@
         </div>
       </section>
       <section hidden id="sync">
-        <div class="card">
-          <div class="ct">Nightscout · read only</div>
-          <h2>Sync CGM history</h2>
-          <p>
-            Requires your own Nightscout site with an existing uploader, mg/dL SGV entries and browser access
-            (CORS). No direct Libre connection. Only use your own trusted HTTPS site.
-          </p>
-          <div class="grid">
-            <div class="fi long">
-              <label for="host">Nightscout origin</label
-              ><input type="url" id="host" placeholder="https://your-site.example" autocomplete="off" />
-            </div>
-            <div class="fi long">
-              <label for="token">Read-only access token · blank for public sites</label
-              ><input
-                type="password"
-                id="token"
-                autocomplete="off"
-                placeholder="Never enter your API secret"
-              />
-            </div>
-          </div>
-          <p>
-            Nightscout v1 sends the token in the request URL, which the server may log. The app holds it in
-            memory until disconnect or reload. It never uploads your diary.
-          </p>
-          <button id="connect" class="primary">Connect & import</button>
+        <div class="card" id="bridgePanel" hidden>
+          <div class="ct">Libre 3 · phone bridge</div>
+          <h2 id="bridgeTitle">Waiting for server</h2>
+          <p id="bridgeInfo" aria-live="polite">Use the private link printed by Termux.</p>
+          <p id="bridgeExplanation">The server checks LibreLinkUp about every five minutes. Chrome reads its local cache while visible. Gaps are possible. Use Libre for current readings, alarms and treatment.</p>
+          <button id="resumeBridge" class="primary">Read phone bridge</button>
           <div class="row" style="margin-top: 10px">
             <button disabled id="refresh">Refresh</button><button disabled id="disconnect">Disconnect</button>
           </div>
@@ -792,12 +771,8 @@
         <div class="card">
           <div class="ct">Local CGM archive</div>
           <p id="archive"></p>
-          <p>
-            Fetches up to 1,000 latest samples on connect, then up to 288 per refresh every five minutes while
-            visible. Gaps may remain. Incoming samples older than 90 days are ignored. Sync pauses near the
-            storage limit. Disconnecting keeps records. Export a JSON backup before switching files.
-          </p>
-          <button id="clearNS" style="margin-top: 12px">Remove synced CGM</button>
+          <p id="archiveHelp">Open the private Termux link to sync Libre 3 history. This standalone diary works offline. Removing synced readings leaves manual records intact.</p>
+          <button id="clearSynced" style="margin-top: 12px">Remove synced CGM</button>
         </div>
       </section>
       <p>Private browser storage · Back up before switching devices.</p>
@@ -836,8 +811,19 @@
         "notes",
       ];
 
+      const phoneBridge = location.hostname === "127.0.0.1" && ["17841","17842"].includes(location.port);
+      const demo = phoneBridge && location.port === "17842";
+      let bridgeKey = "", bridgeState = "", bridgeChecked = 0;
+      if (phoneBridge) {
+        const match = /^#ia-(live|demo)-([A-Za-z0-9_-]{43})$/.exec(location.hash);
+        if (match && match[1] === (demo ? "demo" : "live")) bridgeKey = match[2];
+        history.replaceState(null, "", "/");
+        window.addEventListener("hashchange", () => {
+          if (/^#ia-(live|demo)-[A-Za-z0-9_-]{43}$/.test(location.hash)) location.reload();
+        });
+      }
       const $ = (id) => document.getElementById(id),
-        key = "ia_diary14",
+        key = demo ? "ia_demo_only" : "ia_diary14",
         day = 86400000;
       const schema = {
         cgm: ["CGM", 1, 999],
@@ -946,10 +932,12 @@
         if (Date.parse(x.timestamp) > Date.now() || !dateOK(x.timestamp) || !x.id || typeof x.id !== "string")
           throw Error("Invalid record.");
         if (x.legacy) return legacy(x.legacy);
-        if (x.source === "Nightscout") {
-          const v = nsRow({ date: Date.parse(x.timestamp), sgv: x.cgm }, Date.now(), false);
-          if (!v || v.id !== x.id || x.humalog != null || x.lantus != null)
-            throw Error("Invalid Nightscout record.");
+        // v14.0–14.1 stored all synced samples under the same legacy source.
+        if (x.source === "Nightscout" || x.source === "Synced CGM") {
+          const t = Date.parse(x.timestamp);
+          const v = glucoseRow({timestampMs: t, mgDl: x.cgm}, Date.now(), false);
+          if (!v || x.id !== (x.source === "Synced CGM" ? v.id : "ns-" + t) || x.humalog != null || x.lantus != null)
+            throw Error("Invalid synced glucose record.");
           return v;
         }
         if (!/^v12-[a-f0-9-]{36}$/.test(x.id)) throw Error("Unknown record ID.");
@@ -1174,7 +1162,7 @@
         return sorted(data);
       }
       try {
-        snapshot = localStorage.getItem(key);
+        snapshot = demo ? null : localStorage.getItem(key);
         entries = validate(JSON.parse(snapshot ?? "[]"));
       } catch {
         blocked = true;
@@ -1183,10 +1171,10 @@
         );
       }
       function commit(rows) {
-        if (blocked || localStorage.getItem(key) !== snapshot)
+        if (blocked || (!demo && localStorage.getItem(key) !== snapshot))
           throw Error("Storage unavailable or changed in another tab. Reload before retrying.");
         const next = JSON.stringify(sorted(rows));
-        localStorage.setItem(key, next);
+        if (!demo) localStorage.setItem(key, next);
         snapshot = next;
         entries = rows;
         render();
@@ -2421,33 +2409,44 @@
 
         return Object.assign(synthetic, { modelError });
       })();
-      // v13.3 Nightscout history path. Read only, no invented timestamps or profile writes.
       const minute = 60000,
         H = 60 * minute;
       let client = null;
-      function nsRow(e, now, windowed = true) {
-        if (!e || (e.type && e.type !== "sgv") || (e.units && !/^mg\/?dl$/i.test(e.units))) return null;
-        let t = e.date ?? e.mills;
-        if (t == null && typeof e.dateString === "string" && /(Z|[+-]\d\d:\d\d)$/.test(e.dateString))
-          t = Date.parse(e.dateString);
+      function glucoseRow(e, now, windowed = true) {
+        if (!e || e.units != null) return null;
+        const t = e.timestampMs;
         if (
           !Number.isSafeInteger(t) ||
           t < 946684800000 ||
           t > now ||
           (windowed && now - t > 90 * day) ||
-          !Number.isInteger(e.sgv) ||
-          e.sgv < 20 ||
-          e.sgv > 600
+          !Number.isInteger(e.mgDl) ||
+          e.mgDl < 20 ||
+          e.mgDl > 600
         )
           return null;
-        return { id: "ns-" + t, timestamp: new Date(t).toISOString(), cgm: e.sgv, source: "Nightscout" };
+        return { id: "cgm-" + t, timestamp: new Date(t).toISOString(), cgm: e.mgDl, source: "Synced CGM" };
+      }
+      function bridgeDisplay() {
+        if (!phoneBridge) return;
+        const connected = !!client;
+        const since = Date.now() - bridgeChecked;
+        const caption = !connected ? "Disconnected" : !bridgeChecked ? bridgeState || "Waiting for first check"
+          : (since < 0 || since > 15*minute ? "STALE · " : "") + bridgeState + (demo ? " · Demo generated " : " · Last cloud check ") + fmt(bridgeChecked);
+        $("bridgeTitle").textContent = demo ? "Demo · simulated readings" : "LibreLinkUp · US";
+        $("bridgeInfo").textContent = !bridgeKey ? "Open the latest private link in Termux." : caption;
+        $("bridgeBadge").hidden = false;
+        $("bridgeBadge").textContent = demo ? "DEMO · Synthetic glucose only. No real data." :
+          "Libre 3 · " + caption + " · For history only. Check Libre for treatment.";
+        $("resumeBridge").disabled = !!client || !bridgeKey || blocked;
       }
       function refreshStatus() {
+        bridgeDisplay();
         const list = entries.filter((x) => x.source),
           r = list[0],
           age = r ? Date.now() - Date.parse(r.timestamp) : Infinity;
         $("readout").textContent = r
-          ? "Nightscout · " +
+          ? (demo ? "Demo · " : "Saved CGM · ") +
             (age > 15 * minute || age < 0 ? "STALE · " : "") +
             r.cgm +
             " mg/dL · " +
@@ -2455,13 +2454,11 @@
           : "";
         $("archive").textContent = list.length
           ? list.length + " samples · " + fmt(list.at(-1).timestamp) + " – " + fmt(r.timestamp)
-          : "No Nightscout data yet.";
-        $("linkState").textContent = client ? "Sync on" : "Local";
-        $("connect").disabled = !!client || blocked;
+          : "No synced readings yet.";
+        $("linkState").textContent = client ? (demo ? "Demo on" : "Sync on") : "Local";
         $("refresh").disabled = !client || client.busy;
         $("disconnect").disabled = !client;
-        $("clearNS").disabled = !!client || !list.length;
-        $("host").disabled = $("token").disabled = !!client;
+        $("clearSynced").disabled = !!client || !list.length;
       }
       function disconnect() {
         const c = client;
@@ -2469,26 +2466,22 @@
         if (c) {
           clearInterval(c.timer);
           c.ctrl?.abort();
-          c.token = "";
         }
-        $("token").value = "";
         $("network").textContent = "Disconnected · stored readings retained.";
         refreshStatus();
       }
-      async function poll(c, first = false) {
+      async function poll(c) {
         if (!c || c !== client || c.busy || blocked) return;
         c.busy = true;
         c.ctrl = new AbortController();
         const timer = setTimeout(() => c.ctrl.abort(), 18000);
         refreshStatus();
-        $("network").textContent = "Reading Nightscout…";
+        $("network").textContent = "Reading phone archive…";
         try {
-          const url = new URL("/api/v1/entries/sgv.json", c.url);
-          url.searchParams.set("count", first ? "1000" : "288");
-          if (c.token) url.searchParams.set("token", c.token);
-          const res = await fetch(url, {
+          const res = await fetch("/bridge/glucose?count=2000", {
+            headers: {Authorization:"Bearer " + bridgeKey},
             signal: c.ctrl.signal,
-            mode: "cors",
+            mode: "same-origin",
             credentials: "omit",
             redirect: "error",
             referrerPolicy: "no-referrer",
@@ -2496,6 +2489,21 @@
           });
           if (!res.ok) throw Error();
           const raw = await res.json();
+          if (c === client) {
+            const owner = res.headers.get("X-Bridge-Owner");
+            if (res.headers.get("X-Bridge-Mode") !== (demo ? "demo" : "live") || !/^[0-9a-f]{64}$/.test(owner || "")) throw Error();
+            if (!demo) {
+              const saved = localStorage.getItem("ia_owner");
+              if (saved && saved !== owner) {
+                disconnect();
+                $("network").textContent = "Different patient archive. No import. Check your account.";
+                return;
+              }
+              if (!saved) localStorage.setItem("ia_owner",owner);
+            }
+            bridgeState = res.headers.get("X-Bridge-State") || "Unknown";
+            bridgeChecked = Number(res.headers.get("X-Bridge-Checked")) || 0;
+          }
           if (c !== client) return;
           if (!Array.isArray(raw) || raw.length > 2000) throw Error();
           const known = new Map(entries.map((r) => [r.id, r])),
@@ -2504,7 +2512,7 @@
             conflict = new Set();
           let skipped = 0;
           for (const x of raw) {
-            const r = nsRow(x, now);
+            const r = glucoseRow(x, now);
             if (!r) {
               skipped++;
               continue;
@@ -2539,9 +2547,11 @@
             " conflicting timestamps skipped. " +
             (raw.length ? "" : "No entries returned.");
         } catch (e) {
-          if (c === client)
-            $("network").textContent =
-              "Sync failed. Check site, read permission, CORS, network and free storage. Verify your CGM separately.";
+          if (c === client) {
+            bridgeState="Local sync failed. Check Termux and reopen its link.";
+            bridgeChecked=0;
+            $("network").textContent=bridgeState;
+          }
         } finally {
           clearTimeout(timer);
           if (c === client) {
@@ -2550,46 +2560,36 @@
           }
         }
       }
-      $("connect").onclick = () => {
-        try {
-          const u = new URL($("host").value.trim());
-          if (
-            u.protocol !== "https:" ||
-            u.username ||
-            u.password ||
-            u.pathname !== "/" ||
-            u.search ||
-            u.hash ||
-            client
-          )
-            throw Error();
-          if (
-            !confirm(
-              "Read glucose from " + u.origin + "? Confirm it belongs to the same person as this diary.",
-            )
-          )
-            return;
-          const c = (client = { url: u.origin, token: $("token").value.trim() });
-          $("token").value = "";
-          c.timer = setInterval(() => {
-            if (!document.hidden) poll(c);
-          }, 5 * minute);
-          poll(c, true);
-        } catch {
-          $("network").textContent = "Use an HTTPS address without a path, username, token or query.";
+      function startBridge() {
+        if (!phoneBridge || !bridgeKey || client || blocked) return;
+        const c=client={};
+        bridgeState="Waiting for server";bridgeChecked=0;
+        c.timer=setInterval(()=>{if(!document.hidden)poll(c)},minute);
+        poll(c);
+      }
+      if (phoneBridge) {
+        $("bridgePanel").hidden=false;
+        $("archiveHelp").textContent="Only this browser copy is removed here. Reconnecting reimports up to 2,000 readings from the phone archive. Disconnect pauses browser sync. Stop the server in Termux to stop cloud checks.";
+        $("resumeBridge").onclick=startBridge;
+        if (demo) {
+          $("bridgeExplanation").textContent = "This demo reads synthetic data on this phone. It does not connect to LibreLinkUp.";
+          $("archiveHelp").textContent = "Demo samples are temporary. Reconnect to reload them.";
+          for(const id of ["backup","csv","pick","save","record"]) $(id).disabled=true;
+          document.querySelectorAll(".tab")[1].click();
+          for (const i of [0,2,3]) document.querySelectorAll(".tab")[i].disabled=true;
         }
-      };
+      }
       $("disconnect").onclick = disconnect;
       $("refresh").onclick = () => poll(client);
-      window.addEventListener("pagehide", disconnect);
+      window.addEventListener("pagehide", () => {disconnect(); bridgeKey="";});
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) {
           refreshStatus();
           poll(client);
         }
       });
-      $("clearNS").onclick = () => {
-        if (!client && confirm("Remove all Nightscout samples? Your manual logs will stay."))
+      $("clearSynced").onclick = () => {
+        if (!client && confirm("Remove all synced readings from this browser? Your manual logs will stay."))
           try {
             commit(entries.filter((x) => !x.source));
           } catch (e) {
@@ -2887,6 +2887,7 @@
             stat("fiction", t + " h", String(v));
         };
       render();
+      if(phoneBridge) startBridge();
       setInterval(() => {
         if (!document.hidden) render();
       }, 60000);

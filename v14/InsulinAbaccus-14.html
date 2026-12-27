@@ -1,0 +1,2895 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>InsulinAbaccus · Daily log</title>
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; connect-src https:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'"
+    />
+    <style>
+      /* ── Design tokens ─────────────────────────────────────────────────────────── */
+      :root {
+        --bg: #0a0e1a;
+        --s1: #111827;
+        --s2: #1a2235;
+        --bd: #1e2d45;
+        --ac: #00d4ff;
+        --r: #ff6b6b;
+        --g: #4ade80;
+        --y: #fbbf24;
+        --p: #a78bfa;
+        --o: #fb923c;
+        --tx: #e2e8f0;
+        --td: #64748b;
+        --tm: #334155;
+        --mono: "Share Tech Mono", monospace;
+        --sans: "DM Sans", sans-serif;
+        --rad: 12px;
+        --glow: 0 0 20px rgba(0, 212, 255, 0.15);
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background: var(--bg);
+        color: var(--tx);
+        font-family: var(--sans);
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        top: -50%;
+        left: -50%;
+        width: 200%;
+        height: 200%;
+        background:
+          radial-gradient(ellipse at 20% 10%, rgba(0, 212, 255, 0.04) 0%, transparent 50%),
+          radial-gradient(ellipse at 80% 90%, rgba(255, 107, 107, 0.03) 0%, transparent 50%);
+        pointer-events: none;
+        z-index: 0;
+      }
+      #root {
+        position: relative;
+        z-index: 1;
+      }
+      .app {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 16px;
+      }
+
+      /* ── Header ────────────────────────────────────────────────────────────────── */
+      .hdr {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 20px 0 22px;
+        border-bottom: 1px solid var(--bd);
+        margin-bottom: 18px;
+      }
+      .hl {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .logo {
+        width: 40px;
+        height: 40px;
+        background: linear-gradient(135deg, var(--ac), #0077ff);
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        box-shadow: 0 0 16px rgba(0, 212, 255, 0.3);
+      }
+      .at {
+        font-family: var(--mono);
+        font-size: 18px;
+        letter-spacing: 0.05em;
+        color: var(--ac);
+      }
+      .as {
+        font-size: 11px;
+        color: var(--td);
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      /* ── Tabs ──────────────────────────────────────────────────────────────────── */
+      .tabs {
+        display: flex;
+        gap: 4px;
+        background: var(--s1);
+        border: 1px solid var(--bd);
+        border-radius: var(--rad);
+        padding: 4px;
+        margin-bottom: 18px;
+      }
+      .tab {
+        flex: 1;
+        padding: 9px 8px;
+        border: none;
+        background: none;
+        color: var(--td);
+        font-family: var(--sans);
+        font-size: 13px;
+        font-weight: 500;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: all 0.2s;
+      }
+      .tab.on {
+        background: var(--s2);
+        color: var(--ac);
+        box-shadow: var(--glow);
+      }
+      .tab:hover:not(.on) {
+        color: var(--tx);
+      }
+
+      /* ── Card ──────────────────────────────────────────────────────────────────── */
+      .card {
+        background: var(--s1);
+        border: 1px solid var(--bd);
+        border-radius: var(--rad);
+        padding: 20px;
+        margin-bottom: 14px;
+      }
+      .ct {
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--td);
+        margin-bottom: 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .ct::after {
+        content: "";
+        flex: 1;
+        height: 1px;
+        background: var(--bd);
+      }
+
+      /* ── Form fields ───────────────────────────────────────────────────────────── */
+      .fg {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+      @media (max-width: 520px) {
+        .fg,
+        .sg,
+        .pag,
+        .pal3,
+        .pal4 {
+          grid-template-columns: 1fr !important;
+        }
+      }
+      .fi {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .fi label {
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--td);
+        font-weight: 500;
+      }
+      .fi input,
+      .fi select {
+        background: var(--s2);
+        border: 1px solid var(--bd);
+        border-radius: 8px;
+        color: var(--tx);
+        font-family: var(--mono);
+        font-size: 15px;
+        padding: 9px 12px;
+        outline: none;
+        transition:
+          border-color 0.2s,
+          box-shadow 0.2s;
+        width: 100%;
+        -webkit-appearance: none;
+      }
+      .fi input:focus {
+        border-color: var(--ac);
+        box-shadow: 0 0 0 2px rgba(0, 212, 255, 0.1);
+      }
+      .fi input::placeholder {
+        color: var(--tm);
+      }
+
+      :root {
+        --td: #a9bad1;
+        --tm: #879bb7;
+        color-scheme: dark;
+        --sans: system-ui, sans-serif;
+      }
+      body {
+        font-size: 14px;
+        line-height: 1.5;
+      }
+      .app {
+        max-width: 760px;
+        margin: auto;
+        padding: 0 14px 50px;
+      }
+      .hdr {
+        padding: 17px 0;
+        margin-bottom: 12px;
+      }
+      .logo {
+        color: #061328;
+        font-weight: 900;
+      }
+      .at {
+        font-size: 20px;
+      }
+      .as {
+        font-size: 10px;
+      }
+      .card {
+        padding: 16px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        justify-content: space-between;
+      }
+      button,
+      summary,
+      .file {
+        cursor: pointer;
+      }
+      button,
+      .file {
+        padding: 10px 13px;
+        font: inherit;
+        border: 1px solid #3b4e67;
+        border-radius: 9px;
+        background: var(--s2);
+        color: var(--tx);
+        min-height: 44px;
+      }
+      .tab {
+        font-size: 14px;
+        min-height: 42px;
+      }
+      button:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--ac);
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin: 12px 0;
+      }
+      .fi {
+        min-width: 0;
+      }
+      .fi label {
+        font-size: 12px;
+        letter-spacing: 0.02em;
+        text-transform: none;
+      }
+      .fi input,
+      .fi select {
+        font: 16px system-ui;
+        padding: 10px;
+        border-color: #334860;
+        min-height: 46px;
+      }
+      p,
+      small {
+        color: var(--td);
+        font-size: 13px;
+      }
+      h2 {
+        font-size: 17px;
+      }
+      summary {
+        padding: 10px 0;
+        color: var(--ac);
+      }
+      .primary {
+        background: var(--ac);
+        color: #061426;
+        font-weight: 700;
+        border: 0;
+        width: 100%;
+        margin-top: 14px;
+      }
+      #status,
+      #alert {
+        color: #ffd289;
+        white-space: pre-line;
+      }
+      #alert:not(:empty),
+      #status:not(:empty) {
+        padding: 12px;
+        background: #30251b;
+        border-radius: 10px;
+        margin: 8px 0;
+      }
+      #status.good {
+        color: #8ef1bd;
+        background: #102e2e;
+      }
+      #alert {
+        position: sticky;
+        top: 0;
+        z-index: 2;
+      }
+      article {
+        padding: 13px 0;
+        border-top: 1px solid #2b3a53;
+        overflow-wrap: anywhere;
+      }
+      .tag {
+        color: var(--ac);
+        font: 600 13px monospace;
+      }
+      .warn {
+        color: #ffc86d;
+      }
+      .purple {
+        color: #cabaff;
+      }
+      .red {
+        color: #ff9696;
+      }
+      .del {
+        font-size: 12px;
+      }
+      svg {
+        width: 100%;
+      }
+      #recent {
+        margin: 0 0 12px;
+      }
+      .ct {
+        margin: 4px 0 8px;
+        color: #9eb9d6;
+      }
+      details {
+        margin: 6px 0;
+      }
+      details p {
+        margin-bottom: 10px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .badge {
+        color: #7ae2bf;
+        font-size: 12px;
+      }
+      #history {
+        margin-top: 12px;
+      }
+      .long {
+        grid-column: 1/-1;
+      }
+      #save {
+        position: sticky;
+        bottom: 8px;
+        box-shadow: 0 4px 12px #05091299;
+      }
+      #alert {
+        max-height: 32vh;
+        overflow: auto;
+      }
+      @media (max-width: 500px) {
+        .grid {
+          gap: 8px;
+          margin: 9px 0;
+        }
+        .card {
+          padding: 12px;
+        }
+        .hdr {
+          padding: 11px 0;
+        }
+        .fi input,
+        .fi select {
+          min-height: 44px;
+          padding: 8px;
+        }
+        .tabs {
+          margin-bottom: 10px;
+        }
+        .fi label {
+          font-size: 11px;
+        }
+      }
+      button:disabled {
+        opacity: 0.48;
+        cursor: default;
+      }
+      .tab {
+        font-size: 13px;
+        padding: 6px 1px;
+      }
+      #actions button {
+        margin-top: 10px;
+      }
+      #sensors p {
+        margin: 6px 0;
+      }
+      #sensors h2 {
+        font-size: 18px;
+      }
+      #sensors .card:first-child {
+        border-color: #286479;
+      }
+      .tabs {
+        display: grid;
+        grid-template-columns: repeat(6, 1fr);
+        gap: 3px;
+      }
+      @media (max-width: 560px) {
+        .tabs {
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .at {
+          font-size: 17px;
+        }
+      }
+      .tab.on {
+        background: #13334a;
+        box-shadow: inset 0 -2px var(--ac);
+      }
+      select,
+      input[type="date"] {
+        font: inherit;
+        background: #172538;
+        color: var(--tx);
+        border: 1px solid #37506d;
+        border-radius: 8px;
+        min-height: 40px;
+        padding: 5px;
+      }
+      #readout:not(:empty),
+      #network,
+      #archive {
+        padding: 12px;
+        margin: 10px 0;
+        border-radius: 10px;
+        background: #132439;
+        color: #9ce6fb;
+      }
+      #network {
+        overflow-wrap: anywhere;
+      }
+      #review p,
+      #sync p {
+        margin: 8px 0;
+      }
+      #plot {
+        margin: 8px 0;
+      }
+      .stat {
+        padding: 10px 0;
+        border-bottom: 1px solid #2b3a53;
+      }
+      .stat b {
+        color: #8ee9fc;
+        font: 600 14px monospace;
+      }
+      .stat small {
+        display: block;
+      }
+      #fiction {
+        color: #cbb8ff;
+      }
+      #linkState {
+        text-align: right;
+      }
+      #review .card:last-child {
+        border-color: #57457f;
+      }
+
+      #scores b {
+        white-space: pre-line;
+        line-height: 1.7;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="root" class="app">
+      <header class="hdr">
+        <div class="hl">
+          <span class="logo">IA</span>
+          <div>
+            <b class="at">InsulinAbaccus</b>
+            <div class="as">Diary · v14</div>
+          </div>
+        </div>
+        <span class="badge" id="linkState">Local</span>
+      </header>
+      <nav class="tabs">
+        <button class="tab on">Log</button><button class="tab">History</button
+        ><button class="tab">Backup</button><button class="tab">Sensors</button
+        ><button class="tab">Review</button><button class="tab">Sync</button>
+      </nav>
+      <p id="readout"></p>
+      <p id="recent"></p>
+      <div id="status" role="status"></div>
+      <section>
+        <div class="card">
+          <div class="row">
+            <h2>New entry</h2>
+            <span class="tag">mg/dL</span>
+          </div>
+          <p>Record what happened. No dose advice, active insulin estimate or live alerts.</p>
+          <div id="alert" role="alert"></div>
+          <div id="mainFields" class="grid"></div>
+          <div class="ct">Insulin already taken</div>
+          <p>Leave blank if unknown or none. Confirm each injection separately at its actual time.</p>
+          <div class="grid" id="doses"></div>
+          <div class="grid" id="events"></div>
+          <details id="more">
+            <summary>Time, nutrition & context</summary>
+            <p>
+              Time defaults to now. These entries are shown in local time. For a past event enter local date
+              and time. Use separate entries for different times.
+            </p>
+            <div class="grid" id="extra"></div>
+          </details>
+          <button class="primary" id="save">Save entry</button>
+        </div>
+        <div class="card">
+          <div class="ct">Latest entries</div>
+          <div id="latest"></div>
+        </div>
+      </section>
+      <section hidden>
+        <div class="card">
+          <h2>Glucose history</h2>
+          <p>Individual entries in mg/dL. Lines connect CGM samples up to ten minutes apart.</p>
+          <div class="row">
+            <select id="spanHours" aria-label="Chart window">
+              <option value="8">8 hours</option>
+              <option selected value="24">24 hours</option>
+              <option value="72">3 days</option>
+              <option value="168">7 days</option></select
+            ><input aria-label="Chart end date" id="past" type="date" /><button id="today">Now</button>
+          </div>
+          <div id="plot"></div>
+          <p>
+            ● CGM · ◆ Fingerstick · ▲ Meal · H Humalog · L Lantus · W Activity &nbsp; · &nbsp; Shaded band
+            70–180
+          </p>
+        </div>
+        <div class="card">
+          <div class="ct">Recorded injections · last 24 hours</div>
+          <div id="totals"></div>
+          <p>
+            Only manually logged doses count. Missing entries are unknown. These totals do not measure active
+            insulin.
+          </p>
+        </div>
+        <div class="card">
+          <div class="row">
+            <h2>All records</h2>
+            <select id="filter" aria-label="Filter history">
+              <option>All</option>
+              <option>Humalog</option>
+              <option>Lantus</option>
+              <option>Physical work</option>
+              <option>Below 70</option>
+              <option>Legacy</option>
+              <option>Nightscout</option>
+              <option>Diary only</option>
+            </select>
+          </div>
+          <div id="history"></div>
+          <button id="next">Show more</button>
+        </div>
+      </section>
+      <section hidden>
+        <div class="card">
+          <h2>Backup & transfer</h2>
+          <p>
+            Data stays in this browser and can be lost if you clear storage, move the file or use private
+            browsing. Back up regularly. Files contain unencrypted health information.
+          </p>
+          <button id="backup" class="primary">Download JSON backup</button><br /><br /><button id="csv">
+            Export CSV for review
+          </button>
+        </div>
+        <div class="card">
+          <h2>Import history</h2>
+          <p>
+            Choose a v12, v13 or v14 JSON backup or the original v11.1 or v13.3 CSV export. Legacy suggestions
+            remain unverified and never count as injections. Existing records are kept. Review CSV files are
+            not backups.
+          </p>
+          <br /><label class="file"
+            >Choose file<input hidden type="file" id="pick" accept=".json,.csv"
+          /></label>
+        </div>
+        <div class="card">
+          <h2>About this edition</h2>
+          <p>
+            Manual glucose log. Optional foreground sensors only. An unexpected reading or symptoms that
+            disagree with your sensor warrant a fingerstick. Follow your care plan. In an emergency call 911.
+          </p>
+        </div>
+      </section>
+      <section hidden id="sensors">
+        <div class="card">
+          <div class="ct">Sensor session</div>
+          <h2 id="message" role="status">Choose a sensor</h2>
+          <progress id="bar" max="100" value="0" style="width: 100%; accent-color: var(--ac)"></progress>
+          <p id="hint">
+            Keep this tab visible and your phone unlocked. Only saved summaries go into your log.
+          </p>
+          <div id="actions" class="row">
+            <button hidden id="stop">Cancel</button
+            ><button hidden id="record" class="primary">Save sensor entry</button
+            ><button hidden id="discard">Discard</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="ct">01 · Activity</div>
+          <h2>Phone movement</h2>
+          <p>
+            Carry your phone as usual. Measures seconds with motion over up to 30 minutes. Vehicles and
+            handling count too. This cannot identify exercise, steps or calories.
+          </p>
+          <button class="primary" id="motion">Start motion session</button>
+        </div>
+        <div class="card">
+          <div class="ct">02 · Pulse</div>
+          <h2>Fingertip camera <small>· Experimental</small></h2>
+          <p>
+            At rest in bright light, gently cover the active rear lens with a fingertip. Hold still for about
+            20 seconds. No flash. Video stays in memory. Estimates can be wrong. Never use for medical
+            decisions.
+          </p>
+          <button class="primary" id="camera">Estimate pulse</button>
+          <hr style="border: 0; border-top: 1px solid var(--bd); margin: 20px 0" />
+          <h2>Bluetooth monitor</h2>
+          <p>
+            Wear a device broadcasting the standard Bluetooth Heart Rate service. Some watches require a
+            broadcast mode or app.
+          </p>
+          <button class="primary" id="bluetooth">Connect & sample</button>
+        </div>
+        <p id="support"></p>
+        <p>
+          Permissions are requested only when you start. If access is blocked in a file preview, try Chrome.
+          Some devices require HTTPS. You can always enter pulse and activity in Log.
+        </p>
+      </section>
+      <section hidden id="review">
+        <div class="card">
+          <div class="row">
+            <h2>Pattern review</h2>
+            <select aria-label="Analysis period" id="period">
+              <option value="14">14 days</option>
+              <option value="30" selected>30 days</option>
+              <option value="90">90 days</option>
+            </select>
+          </div>
+          <p id="coverage"></p>
+          <p>
+            Historical comparisons only. Do not change insulin based on these results. Missing logs can hide
+            meals, exercise and other injections.
+          </p>
+        </div>
+        <div class="card">
+          <div class="ct">Activity · glucose change</div>
+          <div id="exercise"></div>
+          <p>
+            Median CGM change from each activity entry to 2 hours later. Phone groups describe device motion
+            during the session ending at the log time. Motion can include travel. Unlogged time is never
+            labeled rest. A negative correlation means higher motion fractions coincided with smaller rises or
+            larger drops. Overlapping sessions and meals can distort the result.
+          </p>
+        </div>
+        <div class="card">
+          <div class="ct">Insulin sensitivity · retrospective</div>
+          <div id="response"></div>
+          <p>
+            Median fall in CGM over 4 hours, grouped by the same recorded Humalog correction amount. Positive
+            means glucose fell. This is an observed response, not a prescribed correction factor. Three
+            matched events per group required.
+          </p>
+          <details>
+            <summary>Which events qualify?</summary>
+            <p>
+              Only confirmed correction-only injections without another logged rapid dose or meal from 4 hours
+              before through 4 hours after. Activity uses work, moderate or hard activity logged during the
+              prior 24 hours. No activity entry means unknown. The closest CGM within 5 minutes before and
+              within 5 minutes of the completed endpoint is used. Illness, basal insulin, food and missed
+              events can change results.
+            </p>
+          </details>
+        </div>
+        <div class="card">
+          <div class="ct">Prediction accuracy · CGM replay</div>
+          <div id="scores"></div>
+          <p>
+            Absolute error, signed bias (predicted minus measured) and no-change baseline in mg/dL. Every 30
+            minutes or more, replay uses only earlier CGM and the anchor. No current or future prediction is
+            displayed.
+          </p>
+          <details>
+            <summary>Replay method</summary>
+            <p>
+              Carry forward the prior 15-minute slope for at most 30 minutes. Compare with an actual CGM
+              sample within 5 minutes of each completed horizon. Require continuous samples with gaps of at
+              most 10 minutes. The v13.3 model uses the same past CGM anchors with fixed default parameters,
+              resting basal equilibrium and no assumed bolus or meal. Scores measure this simplified replay
+              only. They cannot validate treatment decisions. Overlapping windows are not independent.
+            </p>
+          </details>
+        </div>
+        <div class="card">
+          <div class="ct">Lab · synthetic only</div>
+          <h2>Experimental simulation</h2>
+          <p>
+            Fixed fictional cases using the v13.3 simulator. No personal inputs, dose advice, writes to your
+            log or clinical validation. Vertical axis shows simulated glucose change from the fictional
+            starting point.
+          </p>
+          <div class="grid">
+            <button id="quiet">Rest scenario</button><button id="active">Motion scenario</button>
+          </div>
+          <div id="fiction" aria-live="polite"></div>
+        </div>
+      </section>
+      <section hidden id="sync">
+        <div class="card">
+          <div class="ct">Nightscout · read only</div>
+          <h2>Sync CGM history</h2>
+          <p>
+            Requires your own Nightscout site with an existing uploader, mg/dL SGV entries and browser access
+            (CORS). No direct Libre connection. Only use your own trusted HTTPS site.
+          </p>
+          <div class="grid">
+            <div class="fi long">
+              <label for="host">Nightscout origin</label
+              ><input type="url" id="host" placeholder="https://your-site.example" autocomplete="off" />
+            </div>
+            <div class="fi long">
+              <label for="token">Read-only access token · blank for public sites</label
+              ><input
+                type="password"
+                id="token"
+                autocomplete="off"
+                placeholder="Never enter your API secret"
+              />
+            </div>
+          </div>
+          <p>
+            Nightscout v1 sends the token in the request URL, which the server may log. The app holds it in
+            memory until disconnect or reload. It never uploads your diary.
+          </p>
+          <button id="connect" class="primary">Connect & import</button>
+          <div class="row" style="margin-top: 10px">
+            <button disabled id="refresh">Refresh</button><button disabled id="disconnect">Disconnect</button>
+          </div>
+          <p role="status" id="network"></p>
+        </div>
+        <div class="card">
+          <div class="ct">Local CGM archive</div>
+          <p id="archive"></p>
+          <p>
+            Fetches up to 1,000 latest samples on connect, then up to 288 per refresh every five minutes while
+            visible. Gaps may remain. Incoming samples older than 90 days are ignored. Sync pauses near the
+            storage limit. Disconnecting keeps records. Export a JSON backup before switching files.
+          </p>
+          <button id="clearNS" style="margin-top: 12px">Remove synced CGM</button>
+        </div>
+      </section>
+      <p>Private browser storage · Back up before switching devices.</p>
+    </main>
+
+    <script>
+      "use strict";
+      const CSV_COLUMNS = [
+        "timestamp",
+        "bloodSugar",
+        "cgm",
+        "fingerstick",
+        "carbs",
+        "insulinDose",
+        "hr",
+        "pa",
+        "sleep",
+        "sleepQ",
+        "stress",
+        "illness",
+        "hydration",
+        "travelDay", // 3.2 travel / routine disruption
+        "alcoholLevel", // 4.1 alcohol intake
+        "stimulantLevel", // 4.2 stimulants
+        "depressantLevel", // 4.3 depressants
+        "nicotineLevel", // 4.4 nicotine
+        "thcLevel", // 4.5 THC / cannabis
+        "site",
+        "siteMultiplier", // 1.5 injection site
+        "fat_g",
+        "protein_g", // 2.1 fat/protein delayed glucose
+        "mealType",
+        "fiberClass", // 2.2 meal type / fiber slowing
+        "kabs_rel",
+        "seff_mult",
+        "notes",
+      ];
+
+      const $ = (id) => document.getElementById(id),
+        key = "ia_diary14",
+        day = 86400000;
+      const schema = {
+        cgm: ["CGM", 1, 999],
+        fingerstick: ["Fingerstick", 1, 999],
+        carbs: ["Carbs · g", 0, 999],
+        activity: ["Activity", ["Physical work", "Rest", "Light", "Moderate", "Hard"]],
+        humalog: ["Humalog · units", 0.01, 999],
+        lantus: ["Lantus · units", 0.01, 999],
+        reason: ["Humalog context", ["Meal", "Correction", "Meal + correction", "Other"]],
+        site: ["Injection site", ["Abdomen", "Thigh", "Arm", "Other"]],
+        notes: ["Notes", "text"],
+        when: ["Local time", "datetime-local"],
+        fat: ["Fat · g", 0, 999],
+        protein: ["Protein · g", 0, 999],
+        hr: ["Pulse · bpm", 1, 350],
+        meal: ["Meal", ["Fast carbs", "Mixed", "High fat / protein"]],
+        fiber: ["Fiber", ["Low", "Medium", "High"]],
+        stress: ["Stress", ["None", "Mild", "Moderate", "High"]],
+        sleep: ["Sleep", ["Bedtime", "Woke up", "Interrupted"]],
+        hydration: ["Hydration", ["Well", "OK", "Dry"]],
+        context: ["Context", ["Illness", "Travel", "Stimulant", "Alcohol", "Nicotine", "Other medication"]],
+      };
+      function element(tag, t, cls) {
+        let e = document.createElement(tag);
+        if (t != null) e.textContent = t;
+        if (cls) e.className = cls;
+        return e;
+      }
+      function field(id) {
+        let [title, type] = schema[id],
+          list = Array.isArray(type),
+          wrap = element("div", null, "fi"),
+          label = element("label", title),
+          input = element(list ? "select" : "input");
+        input.id = label.htmlFor = id;
+        input.autocomplete = "off";
+        if (list) {
+          input.add(new Option("—", ""));
+          type.forEach((v) => input.add(new Option(v, v)));
+        } else if (typeof type === "number") {
+          input.inputMode = "decimal";
+          input.placeholder = "—";
+        } else {
+          input.type = type;
+          input.maxLength = 500;
+          wrap.className += " long";
+        }
+        wrap.append(label, input);
+        return wrap;
+      }
+      for (const [area, ids] of Object.entries({
+        mainFields: ["cgm", "fingerstick", "carbs", "activity"],
+        doses: ["humalog", "lantus"],
+        events: ["reason", "site", "notes"],
+        extra: Object.keys(schema).slice(9),
+      }))
+        $(area).append(...ids.map(field));
+      function check(id, v) {
+        const [label, t, max] = schema[id];
+        if (v == null || v === "") return null;
+        if (typeof t === "number" && /^\d{1,3}([.]\d{1,2})?$/.test(String(v)) && +v >= t && +v <= max)
+          return Number(v);
+        if ((Array.isArray(t) && t.includes(v)) || (t === "text" && typeof v === "string" && v.length <= 500))
+          return v;
+        throw Error("Check " + label + " and units. Use a decimal point for fractions.");
+      }
+      function warn() {
+        const x = ["cgm", "fingerstick"].map((k) => Number($(k).value)).filter((n) => n > 0),
+          m = [];
+        if (x.some((n) => n <= 70))
+          m.push(
+            "Low reading · If current, follow your low glucose plan now. If unable to swallow, no oral food or drink. Use glucagon if available and call 911.",
+          );
+        if (x.some((n) => n >= 250))
+          m.push(
+            "High reading · If current, check ketones and follow your sick-day plan. Seek emergency care for high ketones, trouble breathing or vomiting that prevents fluids.",
+          );
+        if (x.length) m.push("If symptoms and CGM disagree, check with a glucose meter.");
+        $("alert").textContent = m.join("\n");
+      }
+      $("cgm").oninput = $("fingerstick").oninput = warn;
+      function say(s, ok = false) {
+        $("status").textContent = s;
+        $("status").className = ok ? "good" : "";
+        $("status").scrollIntoView({ block: "nearest" });
+      }
+      function dateOK(t) {
+        return typeof t === "string" && Number.isFinite(Date.parse(t)) && new Date(t).toISOString() === t;
+      }
+      function legacy(raw) {
+        if (!dateOK(raw.timestamp) || CSV_COLUMNS.some((k) => typeof raw[k] !== "string"))
+          throw Error("Check original CSV format and timestamps.");
+        const r = { id: "old-" + raw.timestamp, timestamp: raw.timestamp, legacy: raw };
+        for (let k of ["fingerstick", "cgm", "carbs"]) r[k] = check(k, raw[k]);
+        r.notes = raw.notes;
+        return r;
+      }
+      function sameEventTime(x, r) {
+        if (x.source || r.source || x.timestamp !== r.timestamp) return false;
+        return !(
+          (x.humalog && !x.lantus && r.lantus && !r.humalog) ||
+          (x.lantus && !x.humalog && r.humalog && !r.lantus)
+        );
+      }
+      function clean(x) {
+        if (Date.parse(x.timestamp) > Date.now() || !dateOK(x.timestamp) || !x.id || typeof x.id !== "string")
+          throw Error("Invalid record.");
+        if (x.legacy) return legacy(x.legacy);
+        if (x.source === "Nightscout") {
+          const v = nsRow({ date: Date.parse(x.timestamp), sgv: x.cgm }, Date.now(), false);
+          if (!v || v.id !== x.id || x.humalog != null || x.lantus != null)
+            throw Error("Invalid Nightscout record.");
+          return v;
+        }
+        if (!/^v12-[a-f0-9-]{36}$/.test(x.id)) throw Error("Unknown record ID.");
+        let r = { id: x.id, timestamp: x.timestamp };
+        for (let k of Object.keys(schema)) if (k !== "when") r[k] = check(k, x[k]);
+        if (x.sensor != null) {
+          if (
+            !["motion", "bluetooth", "camera"].includes(x.sensor) ||
+            !r.notes ||
+            Object.keys(schema).some((k) => !["notes", "hr"].includes(k) && r[k] != null) ||
+            (x.sensor === "motion") !== (r.hr == null)
+          )
+            throw Error("Invalid sensor record.");
+          r.sensor = x.sensor;
+        }
+        if ((r.reason && !r.humalog) || (r.site && !r.humalog && !r.lantus))
+          throw Error("Insulin details require a recorded injection.");
+        if (!Object.keys(schema).some((k) => r[k] != null)) throw Error("Enter at least one observation.");
+        return r;
+      }
+      let entries = [],
+        snapshot = null,
+        blocked = false,
+        limit = 50;
+      function isPlainObject(value) {
+        if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+        const proto = Object.getPrototypeOf(value);
+        return proto === Object.prototype || proto === null;
+      }
+
+      function toEpochMs(value, fieldName = "timestamp") {
+        if (value == null || value === "") throw new Error(`${fieldName} is missing`);
+
+        if (typeof value === "number") {
+          if (!Number.isFinite(value)) throw new Error(`${fieldName} is not finite`);
+          return value;
+        }
+
+        if (typeof value === "string") {
+          const ms = Date.parse(value);
+          if (!Number.isFinite(ms)) throw new Error(`${fieldName} is invalid: ${value}`);
+          return ms;
+        }
+
+        if (value instanceof Date) {
+          const ms = value.getTime();
+          if (!Number.isFinite(ms)) throw new Error(`${fieldName} is invalid Date`);
+          return ms;
+        }
+
+        throw new Error(`${fieldName} has unsupported type: ${typeof value}`);
+      }
+
+      function tryToEpochMs(value, fieldName = "timestamp") {
+        try {
+          return toEpochMs(value, fieldName);
+        } catch {
+          return NaN;
+        }
+      }
+
+      function getLogTimestampMs(log) {
+        const timestampMs = Number(log?.timestampMs);
+        return Number.isFinite(timestampMs) ? timestampMs : tryToEpochMs(log?.timestamp, "timestamp");
+      }
+
+      function normalizeTimePoint(raw, valueKey = "y", timeKey = "x") {
+        if (!isPlainObject(raw)) throw new Error(`Point for ${timeKey}/${valueKey} must be an object`);
+        const x = toEpochMs(raw[timeKey] ?? raw.time ?? raw.timestamp, timeKey);
+        const y = Number(raw[valueKey] ?? raw.y ?? raw.value);
+
+        if (!Number.isFinite(y)) throw new Error(`Invalid numeric value for ${valueKey}`);
+
+        return { x, y };
+      }
+
+      function normalizeMetricTimePoint(raw, { label = "point", timeKey = "t", numericKeys = [] } = {}) {
+        if (!isPlainObject(raw)) throw new Error(`${label} must be an object`);
+        const point = { ...raw, [timeKey]: toEpochMs(raw[timeKey] ?? raw.time ?? raw.timestamp, timeKey) };
+        numericKeys.forEach((key) => {
+          const value = Number(point[key]);
+          if (!Number.isFinite(value)) throw new Error(`${label}.${key} is invalid`);
+          point[key] = value;
+        });
+        return point;
+      }
+
+      function mergeSeriesByTime(series, timeKey = "x", mergePoint = (_prev, next) => next) {
+        if (!Array.isArray(series) || series.length < 2) return Array.isArray(series) ? series : [];
+        const merged = [series[0]];
+        for (let i = 1; i < series.length; i++) {
+          const point = series[i];
+          const last = merged[merged.length - 1];
+          if (Number(point?.[timeKey]) === Number(last?.[timeKey])) {
+            merged[merged.length - 1] = mergePoint(last, point);
+          } else {
+            merged.push(point);
+          }
+        }
+        return merged;
+      }
+      function isWithinChartWindow(timestampMs, timeWindow) {
+        if (!Number.isFinite(timestampMs)) return false;
+        if (!timeWindow) return true;
+        const startMs = Number(timeWindow.windowStartMs);
+        const endMs = Number(timeWindow.windowEndMs);
+        if (Number.isFinite(startMs) && timestampMs < startMs) return false;
+        if (Number.isFinite(endMs) && timestampMs > endMs) return false;
+        return true;
+      }
+      // Priority: fingerstick > cgm > bloodSugar (manual/unspecified)
+      function c4_buildFusedSeries(logs, timeWindow = null, minBG = 20, maxBG = 600) {
+        return c4_buildObservedGlucoseContext(logs, timeWindow, minBG, maxBG).map(({ t, glucose, type }) => ({
+          t,
+          glucose,
+          type,
+          iso: new Date(t).toISOString(),
+        }));
+      }
+
+      // Extracts raw scatter points per measurement type for the chart overlay.
+      function c4_extractRaw(logs, timeWindow = null, minBG = 20, maxBG = 600) {
+        const cgm = [],
+          fingerstick = [],
+          manual = [];
+        for (const log of logs || []) {
+          if (!log || !log.timestamp) continue;
+          const x = getLogTimestampMs(log);
+          if (!isFinite(x)) continue;
+          if (!isWithinChartWindow(x, timeWindow)) continue;
+          const fs = Number(log.fingerstick);
+          const cv = Number(log.cgm);
+          const bs = Number(log.bloodSugar);
+          const hasCgm = isFinite(cv) && cv >= minBG && cv <= maxBG;
+          const hasFs = isFinite(fs) && fs >= minBG && fs <= maxBG;
+          if (hasFs) fingerstick.push(normalizeTimePoint({ x, y: fs }));
+          if (hasCgm) cgm.push(normalizeTimePoint({ x, y: cv }));
+          // manual: bloodSugar logged without a CGM or fingerstick value
+          if (!hasCgm && !hasFs && isFinite(bs) && bs >= minBG && bs <= maxBG)
+            manual.push(normalizeTimePoint({ x, y: bs }));
+        }
+        const byTime = (a, b) => a.x - b.x;
+        return {
+          cgm: mergeSeriesByTime(cgm.sort(byTime), "x"),
+          fingerstick: mergeSeriesByTime(fingerstick.sort(byTime), "x"),
+          manual: mergeSeriesByTime(manual.sort(byTime), "x"),
+        };
+      }
+
+      // Canonical Chart 4 source bundle: fused line + raw scatter series.
+      function c4_buildActualGlucoseSource(logs, timeWindow = null, minBG = 20, maxBG = 600) {
+        return {
+          fusedSeries: c4_buildFusedSeries(logs, timeWindow, minBG, maxBG),
+          rawSeries: c4_extractRaw(logs, timeWindow, minBG, maxBG),
+        };
+      }
+
+      // Canonical fused observation context shared by downstream charts that need
+      // one glucose truth source plus the surrounding log metadata at that timestamp.
+      function c4_buildObservedGlucoseContext(logs, timeWindow = null, minBG = 20, maxBG = 600) {
+        if (!Array.isArray(logs) || !logs.length) return [];
+
+        const groups = new Map();
+        for (const log of logs) {
+          if (!log || !log.timestamp) continue;
+          const tMs = getLogTimestampMs(log);
+          if (!Number.isFinite(tMs)) continue;
+          if (!groups.has(tMs)) groups.set(tMs, []);
+          groups.get(tMs).push(log);
+        }
+
+        const points = [];
+        const sortedTimes = Array.from(groups.keys()).sort((a, b) => a - b);
+        sortedTimes.forEach((tMs, idx) => {
+          if (!isWithinChartWindow(tMs, timeWindow)) return;
+
+          let selected = null,
+            type,
+            contextLog;
+          // Apply source priority across the entire timestamp, independent of row order.
+          for (const key of ["fingerstick", "cgm", "bloodSugar"]) {
+            contextLog = groups
+              .get(tMs)
+              .find(
+                (row) =>
+                  row[key] != null &&
+                  Number.isFinite(Number(row[key])) &&
+                  row[key] >= minBG &&
+                  row[key] <= maxBG,
+              );
+            if (!contextLog) continue;
+            selected = Number(contextLog[key]);
+            type = key === "bloodSugar" ? "manual" : key;
+            break;
+          }
+
+          if (selected === null || !contextLog) return;
+          points.push({
+            ...normalizeMetricTimePoint(
+              {
+                t: tMs,
+                glucose: selected,
+                type,
+              },
+              {
+                label: `chart4.observedContext[${idx}]`,
+                timeKey: "t",
+                numericKeys: ["glucose"],
+              },
+            ),
+            log: contextLog,
+          });
+        });
+
+        return points;
+      }
+      const sorted = (rows) => rows.sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+      function validate(rows) {
+        if (!Array.isArray(rows)) throw Error("Invalid history.");
+        let data = rows.map(clean);
+        if (new Set(data.map((r) => r.id)).size !== data.length) throw Error("Duplicate keys.");
+        return sorted(data);
+      }
+      try {
+        snapshot = localStorage.getItem(key);
+        entries = validate(JSON.parse(snapshot ?? "[]"));
+      } catch {
+        blocked = true;
+        say(
+          "Cannot read browser storage. Saving disabled to protect any existing data. Open in a regular browser.",
+        );
+      }
+      function commit(rows) {
+        if (blocked || localStorage.getItem(key) !== snapshot)
+          throw Error("Storage unavailable or changed in another tab. Reload before retrying.");
+        const next = JSON.stringify(sorted(rows));
+        localStorage.setItem(key, next);
+        snapshot = next;
+        entries = rows;
+        render();
+      }
+      const fmt = (t) =>
+        new Date(t).toLocaleString(undefined, {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+          hour: "numeric",
+          minute: "2-digit",
+          timeZoneName: "short",
+        });
+      const doses = (r) =>
+        [r.humalog ? "Humalog " + r.humalog + " U" : "", r.lantus ? "Lantus " + r.lantus + " U" : ""]
+          .filter(Boolean)
+          .join(" · ");
+      $("save").onclick = () => {
+        try {
+          const d = $("when").value,
+            at = d ? new Date(d) : new Date();
+          if (!(at.getTime() <= Date.now())) throw Error("Enter a valid time, not a future time.");
+          if (d && new Date(at - at.getTimezoneOffset() * 60000).toISOString().slice(0, 16) !== d)
+            throw Error("Invalid local time.");
+          const r = clean({
+            id: "v12-" + crypto.randomUUID(),
+            timestamp: at.toISOString(),
+            ...Object.fromEntries(Object.keys(schema).map((k) => [k, $(k).value.trim()])),
+          });
+          if (r.humalog && r.lantus)
+            throw Error("Save Humalog and Lantus as two separately confirmed entries.");
+          if (doses(r)) {
+            const recent = entries
+              .filter((x) => Math.abs(Date.parse(x.timestamp) - at) < day && doses(x))
+              .slice(0, 4);
+            if (
+              !confirm(
+                "Confirm what you ALREADY injected. This does not recommend a dose.\n\n" +
+                  fmt(at) +
+                  "\n" +
+                  doses(r) +
+                  (recent.length
+                    ? "\n\nCheck for duplicates near this time:\n" +
+                      recent.map((x) => fmt(x.timestamp) + " · " + doses(x)).join("\n")
+                    : "") +
+                  "\n\nSave this record?",
+              )
+            )
+              return;
+          }
+          if (entries.some((x) => sameEventTime(x, r)))
+            throw Error("That exact time is already logged. Check history before recording it again.");
+          const warning = $("alert").textContent;
+          commit([...entries, r]);
+          for (let k in schema) $(k).value = "";
+          $("more").open = false;
+          warn();
+          say(
+            "Saved · " +
+              fmt(at) +
+              " · " +
+              (doses(r) || "No injection recorded") +
+              (warning.includes("reading ·") ? "\n" + warning : ""),
+            !warning.includes("reading ·"),
+          );
+          window.scrollTo(0, 0);
+        } catch (e) {
+          say("Not saved. " + e.message);
+        }
+      };
+      function card(r) {
+        const a = element("article"),
+          line = element("div", null, "row");
+        line.append(element("small", fmt(r.timestamp)));
+        const del = element("button", "Remove", "del");
+        del.onclick = () => {
+          if (confirm("Remove this entry from the log?\n" + fmt(r.timestamp) + " " + doses(r)))
+            try {
+              commit(entries.filter((x) => x.id !== r.id));
+              say("Entry removed.", true);
+            } catch (e) {
+              say(e.message);
+            }
+        };
+        if (r.source) line.append(element("small", r.source));
+        else line.append(del);
+        a.append(line);
+        for (let k of ["cgm", "fingerstick"])
+          if (r[k] != null)
+            a.append(
+              element(
+                "b",
+                schema[k][0] + " " + r[k] + " mg/dL  ",
+                r[k] < 70 ? "red" : r[k] > 180 ? "warn" : "tag",
+              ),
+            );
+        if (doses(r)) a.append(element("div", doses(r), "purple"));
+        if (r.legacy) a.append(element("p", "Legacy · suggested insulin is unverified and excluded", "warn"));
+        for (let k of [
+          "carbs",
+          "activity",
+          "reason",
+          "site",
+          "notes",
+          "fat",
+          "protein",
+          "hr",
+          "meal",
+          "fiber",
+          "stress",
+          "sleep",
+          "hydration",
+          "context",
+        ])
+          if (r[k] != null && r[k] !== "") a.append(element("p", schema[k][0] + " · " + r[k]));
+        if (r.legacy) {
+          let d = element("details");
+          d.append(element("summary", "Original context"));
+          for (let k of CSV_COLUMNS)
+            if (
+              ![
+                "insulinDose",
+                "kabs_rel",
+                "seff_mult",
+                "bloodSugar",
+                "siteMultiplier",
+                "notes",
+                "carbs",
+                "cgm",
+                "fingerstick",
+              ].includes(k) &&
+              r.legacy[k]
+            )
+              d.append(element("p", k + " · " + r.legacy[k]));
+          a.append(d);
+        }
+        return a;
+      }
+      function total(rows, k) {
+        let x = rows.filter((r) => r[k] != null);
+        return x.length
+          ? x.reduce((a, r) => a + Math.round(r[k] * 100), 0) / 100 + " U across " + x.length + " entries"
+          : "No entries";
+      }
+      function render() {
+        const now = Date.now(),
+          recent = entries.filter(
+            (r) => Date.parse(r.timestamp) > now - day && Date.parse(r.timestamp) <= now,
+          );
+        $("recent").textContent =
+          ["humalog", "lantus"]
+            .map((k) => {
+              let x = entries.find((r) => r[k] && Date.parse(r.timestamp) <= now);
+              return x
+                ? "Last logged " + schema[k][0].split(" ")[0] + " · " + x[k] + " U · " + fmt(x.timestamp)
+                : "";
+            })
+            .filter(Boolean)
+            .join("  /  ") || "No manually recorded injections yet.";
+        $("latest").replaceChildren(
+          ...entries
+            .filter((x) => !x.source)
+            .slice(0, 3)
+            .map(card),
+        );
+        if (!$("latest").childElementCount) $("latest").textContent = "Your log is empty.";
+        $("totals").replaceChildren(
+          ...["humalog", "lantus"].map((k) =>
+            element("div", schema[k][0].split(" ")[0] + " · " + total(recent, k), "purple"),
+          ),
+        );
+        drawHistory(now);
+        refreshStatus();
+        if (!$("review").hidden) review(now);
+        const f = $("filter").selectedIndex,
+          rows = entries.filter(
+            (r) =>
+              [
+                true,
+                r.humalog,
+                r.lantus,
+                r.activity === "Physical work",
+                [r.cgm, r.fingerstick].some((x) => x != null && x < 70),
+                r.legacy,
+                r.source,
+                !r.source,
+              ][f],
+          );
+        $("history").replaceChildren(...rows.slice(0, limit).map(card));
+        if (!rows.length) $("history").textContent = "No matching entries.";
+        $("next").hidden = rows.length <= limit;
+      }
+      $("filter").onchange = () => {
+        limit = 50;
+        render();
+      };
+      $("next").onclick = () => {
+        limit += 50;
+        render();
+      };
+      document.querySelectorAll(".tab").forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            document.querySelectorAll(".tab").forEach((a, j) => a.classList.toggle("on", i === j));
+            document.querySelectorAll("section").forEach((s, j) => (s.hidden = i !== j));
+            if (!blocked) $("status").textContent = "";
+            render();
+          }),
+      );
+      function parseCSV(s) {
+        let rows = [],
+          row = [],
+          v = "",
+          quote = false,
+          closed = false;
+        for (let i = 0; i < s.length; i++) {
+          const c = s[i];
+          if (quote) {
+            if (c !== '"') v += c;
+            else if (s[i + 1] === '"') {
+              v += '"';
+              i++;
+            } else {
+              quote = false;
+              closed = true;
+            }
+            continue;
+          }
+          if (c === "," || c === "\n" || c === "\r") {
+            row.push(v);
+            v = "";
+            closed = false;
+            if (c !== ",") {
+              if (row.length > 1 || row[0]) rows.push(row);
+              row = [];
+              if (c === "\r" && s[i + 1] === "\n") i++;
+            }
+          } else if (c === '"' && !v && !closed) quote = true;
+          else if (closed || c === '"') throw Error("Malformed CSV.");
+          else v += c;
+        }
+        if (quote) throw Error("Incomplete quoted field.");
+        if (row.length || v || closed) rows.push([...row, v]);
+        if (JSON.stringify(rows.shift()) !== JSON.stringify(CSV_COLUMNS))
+          throw Error("Expected the exact v11.1 export header.");
+        return rows.map((arr) => {
+          if (arr.length !== CSV_COLUMNS.length) throw Error("Incomplete CSV row.");
+          return legacy(Object.fromEntries(CSV_COLUMNS.map((k, i) => [k, arr[i]])));
+        });
+      }
+      function merge(s) {
+        s = s.replace(/^\uFEFF/, "");
+        let rows;
+        if (s.trimStart()[0] === "{") {
+          const j = JSON.parse(s);
+          if (![12, 13, 14].includes(j.version)) throw Error("Unknown version.");
+          rows = validate(j.entries);
+        } else rows = parseCSV(s);
+        let seen = new Map(entries.map((x) => [x.id, x])),
+          times = new Set(entries.filter((x) => !x.source).map((x) => x.timestamp));
+        for (let r of rows) {
+          if (Date.parse(r.timestamp) > Date.now()) throw Error("Future timestamp. Check your clock.");
+          if (seen.has(r.id)) {
+            if (JSON.stringify(seen.get(r.id)) !== JSON.stringify(r)) throw Error("Conflicting records.");
+            continue;
+          }
+          if (!r.source && times.has(r.timestamp) && [...seen.values()].some((x) => sameEventTime(x, r)))
+            throw Error("Different records have the same time. Check for duplicates.");
+          seen.set(r.id, r);
+          if (!r.source) times.add(r.timestamp);
+        }
+        const n = seen.size - entries.length;
+        if (!n) return say("No new entries.");
+        if (
+          confirm(
+            "Add " +
+              n +
+              " entries? Only import your own trusted backup. Legacy insulin suggestions are excluded.",
+          )
+        ) {
+          commit([...seen.values()]);
+          say(n + " entries imported.", true);
+        }
+      }
+      $("pick").onchange = async (e) => {
+        let f = e.target.files[0];
+        e.target.value = "";
+        if (!f) return;
+        try {
+          if (f.size > 10000000) throw Error("File too large.");
+          merge(await f.text());
+        } catch (e) {
+          say("Import stopped. " + e.message);
+        }
+      };
+      function download(text, ext) {
+        if (!entries.length || blocked) return say("No readable records to export.");
+        const a = element("a");
+        a.download = "InsulinAbaccus-" + new Date().toISOString().replace(/[:.]/g, "-") + "." + ext;
+        a.href = URL.createObjectURL(
+          new Blob([text], { type: ext === "csv" ? "text/csv" : "application/json" }),
+        );
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+      }
+      $("backup").onclick = () => download(JSON.stringify({ version: 14, entries }), "json");
+      function exportCSV() {
+        const fields = ["timestamp", "source", ...Object.keys(schema).filter((k) => k !== "when")];
+        const cell = (v) =>
+          '"' +
+          String(v ?? "")
+            .replace(/^([\s]*[=+@-])/, "'$1")
+            .replaceAll('"', '""') +
+          '"';
+        return [
+          fields
+            .map(
+              (k) =>
+                ({
+                  humalog: "Humalog_units",
+                  lantus: "Lantus_units",
+                  cgm: "CGM_mg_dL",
+                  fingerstick: "fingerstick_mg_dL",
+                  carbs: "carbs_g",
+                  fat: "fat_g",
+                  protein: "protein_g",
+                  hr: "pulse_bpm",
+                  timestamp: "timestamp_UTC",
+                })[k] || k,
+            )
+            .join(","),
+          ...entries.map((r) =>
+            fields
+              .map((k) =>
+                cell(
+                  k === "source"
+                    ? r.legacy
+                      ? "legacy-dose-excluded"
+                      : r.source || r.sensor || "manual"
+                    : r[k],
+                ),
+              )
+              .join(","),
+          ),
+        ].join("\r\n");
+      }
+      $("csv").onclick = () => download(exportCSV(), "csv");
+      window.addEventListener("storage", (e) => {
+        if (e.key === key || e.key === null) {
+          blocked = true;
+          say("Storage changed. Reload before using these records.");
+        }
+      });
+
+      // Sensors create standalone observations only. No dose or form fields are read.
+      const available = {
+        motion: window.isSecureContext && !!window.DeviceMotionEvent,
+        camera: !!navigator.mediaDevices?.getUserMedia,
+        bluetooth: !!navigator.bluetooth?.requestDevice,
+      };
+      let session = null,
+        draft = null;
+      const explain = (title, detail, pct = 0) => {
+        $("message").textContent = title;
+        $("hint").textContent = detail;
+        $("bar").value = pct;
+      };
+      function controls() {
+        for (let k in available) $(k).disabled = !available[k] || !!session || !!draft;
+        $("stop").hidden = !session;
+        $("record").hidden = $("discard").hidden = !draft;
+      }
+      $("support").textContent =
+        "Unavailable sensors · " +
+        (Object.keys(available)
+          .filter((k) => !available[k])
+          .join(", ") || "none flagged by browser. Permissions and hardware still required.");
+      controls();
+      function end(s, title, detail, result) {
+        if (!s || session !== s) return;
+        session = null;
+        clearInterval(s.timer);
+        clearTimeout(s.deadline);
+        for (let fn of s.release)
+          try {
+            fn();
+          } catch {}
+        draft = result ? { ...result, sensor: s.mode, time: nowISO12() } : null;
+        controls();
+        explain(title, detail, result ? 100 : 0);
+      }
+      function nowISO12() {
+        return new Date().toISOString();
+      }
+      function cancel() {
+        end(session, "Session stopped", "No reading saved.");
+      }
+      function begin(mode) {
+        if (session || draft || !available[mode]) return;
+        let s = (session = { mode, release: [] });
+        controls();
+        $("stop").textContent = "Cancel";
+        s.deadline = setTimeout(
+          () => end(s, "No reading", "Timed out. Check permissions and try again."),
+          45000,
+        );
+        explain("Waiting for permission", "You can cancel at any time.");
+        $("sensors").scrollIntoView({ block: "start" });
+        return s;
+      }
+      function interrupted() {
+        if (session?.mode === "motion" && session.finish) session.finish();
+        else cancel();
+      }
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) interrupted();
+      });
+      window.addEventListener("pagehide", interrupted);
+      document.querySelectorAll(".tab").forEach((b, i) => {
+        if (i !== 3) b.addEventListener("click", interrupted);
+      });
+      $("stop").onclick = interrupted;
+      $("discard").onclick = () => {
+        draft = null;
+        controls();
+        explain("Discarded", "Choose a sensor to try again.");
+      };
+      $("record").onclick = () => {
+        if (!draft) return;
+        try {
+          const r = clean({
+            id: "v12-" + crypto.randomUUID(),
+            timestamp: draft.time,
+            sensor: draft.sensor,
+            hr: draft.hr,
+            notes: draft.notes,
+          });
+          if (entries.some((x) => sameEventTime(x, r))) throw Error("Duplicate time. Check history.");
+          commit([...entries, r]);
+          draft = null;
+          controls();
+          explain("Saved to history", "Your other entries were left untouched.");
+        } catch (e) {
+          say("Could not confirm save. Check history. " + e.message);
+        }
+      };
+      function stats(xs) {
+        let mean = xs.reduce((a, b) => a + b, 0) / xs.length;
+        return { mean, sd: Math.sqrt(xs.reduce((a, b) => a + (b - mean) ** 2, 0) / xs.length) };
+      }
+      function median(xs) {
+        const a = [...xs].sort((x, y) => x - y);
+        return a[Math.floor(a.length / 2)];
+      }
+      function vector(a) {
+        if (!a || ![a.x, a.y, a.z].every(Number.isFinite)) return null;
+        return Math.hypot(a.x, a.y, a.z);
+      }
+      async function motion(s) {
+        if (
+          DeviceMotionEvent.requestPermission &&
+          (await DeviceMotionEvent.requestPermission()) !== "granted"
+        )
+          throw Error();
+        if (s !== session) return;
+        const start = performance.now(),
+          bins = new Map();
+        function sample(e) {
+          let n = vector(e.acceleration);
+          if (n == null) {
+            n = vector(e.accelerationIncludingGravity);
+            if (n == null) return;
+            n = Math.abs(n - 9.81);
+          }
+          const i = Math.floor((performance.now() - start) / 1000);
+          if (i >= 1800 || !Number.isFinite(n)) return;
+          const bucket = bins.get(i) || [0, 0];
+          bucket[0]++;
+          if (n >= 1) bucket[1]++;
+          bins.set(i, bucket);
+        }
+        window.addEventListener("devicemotion", sample);
+        s.release.push(() => window.removeEventListener("devicemotion", sample));
+        clearTimeout(s.deadline);
+        function tick(done) {
+          const elapsed = Math.floor((performance.now() - start) / 1000);
+          let observed = 0,
+            moving = 0;
+          for (let [i, [count, above]] of bins)
+            if (i < elapsed && count >= 5) {
+              observed++;
+              if (above / count >= 0.2) moving++;
+            }
+          if (!observed && elapsed >= 6)
+            return end(
+              s,
+              "No motion data",
+              "Check your browser motion permissions or log activity manually.",
+            );
+          if (done || elapsed >= 1800) {
+            if (observed < 5)
+              return end(s, "Session too short", "Collect at least five full seconds of motion data.");
+            const notes =
+              "Phone motion · " +
+              moving +
+              " s moving / " +
+              observed +
+              " s sampled · " +
+              elapsed +
+              " s elapsed";
+            return end(s, moving + " seconds moving", notes + " · Review before saving.", { notes });
+          }
+          explain(
+            moving + " s moving",
+            observed + " seconds sampled · Keep the screen on. Finish to review.",
+            elapsed / 18,
+          );
+        }
+        $("stop").textContent = "Finish session";
+        s.finish = () => tick(true);
+        s.timer = setInterval(() => tick(false), 500);
+        tick(false);
+      }
+      function decode(d) {
+        if (!d || d.byteLength < 2) return null;
+        let flags = d.getUint8(0);
+        if (flags & 4 && !(flags & 2)) return null;
+        const value = flags & 1 ? (d.byteLength >= 3 ? d.getUint16(1, true) : 0) : d.getUint8(1);
+        return value > 0 && value <= 350 ? value : null;
+      }
+      async function bluetooth(s) {
+        const device = await navigator.bluetooth.requestDevice({ filters: [{ services: ["heart_rate"] }] });
+        if (session !== s) return;
+        const close = () => {
+          if (device.gatt.connected) device.gatt.disconnect();
+        };
+        s.release.push(close);
+        const server = await device.gatt.connect();
+        if (session !== s) {
+          close();
+          return;
+        }
+        const service = await server.getPrimaryService("heart_rate");
+        if (session !== s) return;
+        const c = await service.getCharacteristic("heart_rate_measurement");
+        if (session !== s) return;
+        const lost = () => end(s, "Monitor disconnected", "No pulse saved.");
+        device.addEventListener("gattserverdisconnected", lost);
+        s.release.push(() => device.removeEventListener("gattserverdisconnected", lost));
+        let values = [],
+          last = 0;
+        function onValue(e) {
+          if (session !== s) return;
+          const v = decode(e.target.value),
+            t = performance.now();
+          if (t - last > 4000) values = [];
+          if (v == null) {
+            values = [];
+            explain("Check monitor contact", "Waiting for valid pulse measurements.");
+            return;
+          }
+          last = t;
+          values.push(v);
+          explain("Reading pulse", values.length + " of 5 measurements", values.length * 20);
+          if (values.length === 5) {
+            let hr = median(values);
+            end(s, hr + " bpm", "Bluetooth · median of five readings. Review before saving.", {
+              hr,
+              notes: "Bluetooth pulse · median of 5 readings",
+            });
+          }
+        }
+        c.addEventListener("characteristicvaluechanged", onValue);
+        s.release.push(() => c.removeEventListener("characteristicvaluechanged", onValue));
+        explain("Monitor connected", "Waiting for pulse measurements.");
+        await c.startNotifications();
+      }
+      // Estimate dominant periodicity on two overlapping windows. Reject poor or ambiguous spectra.
+      function pulse(samples) {
+        if (samples.length < 225 || samples.at(-1)[0] - samples[0][0] < 14700) return null;
+        if (samples.some((p, i) => i && p[0] - samples[i - 1][0] > 220)) return null;
+        function scan(a) {
+          const d = stats(a.map((p) => p[1]));
+          if (d.sd < 0.12 || d.sd > 8) return null;
+          const spectrum = [];
+          for (let bpm = 40; bpm <= 190; bpm++) {
+            let x = 0,
+              y = 0;
+            for (let [t, v] of a) {
+              let phase = (t * bpm * Math.PI) / 30000;
+              x += (v - d.mean) * Math.cos(phase);
+              y += (v - d.mean) * Math.sin(phase);
+            }
+            spectrum.push([bpm, (2 * (x * x + y * y)) / (a.length * d.sd) ** 2]);
+          }
+          spectrum.sort((x, y) => y[1] - x[1]);
+          const [rate, power] = spectrum[0];
+          if (
+            rate <= 41 ||
+            rate >= 189 ||
+            power < 0.36 ||
+            spectrum.some(([f, p]) => Math.abs(rate - f) > 10 && p > power * 0.48)
+          )
+            return null;
+          return rate;
+        }
+        const center = scan(samples),
+          a = scan(samples.filter((p) => p[0] < samples[0][0] + 9000)),
+          b = scan(samples.filter((p) => p[0] > samples.at(-1)[0] - 9000));
+        return center && a && b && Math.max(center, a, b) - Math.min(center, a, b) <= 5 ? center : null;
+      }
+      async function camera(s) {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 320 }, height: { ideal: 240 } },
+          audio: false,
+        });
+        const stop = () => stream.getTracks().forEach((t) => t.stop());
+        if (session !== s) {
+          stop();
+          return;
+        }
+        const video = document.createElement("video"),
+          canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 16;
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        s.release.push(() => {
+          stop();
+          video.pause();
+          video.srcObject = null;
+        });
+        video.muted = true;
+        video.playsInline = true;
+        video.srcObject = stream;
+        await video.play();
+        if (session !== s) return;
+        let samples = [],
+          start = 0,
+          previous = -1;
+        function frame() {
+          if (session !== s || video.readyState < 2 || previous === video.currentTime) return;
+          previous = video.currentTime;
+          ctx.drawImage(video, 0, 0, 16, 16);
+          const data = ctx.getImageData(0, 0, 16, 16).data;
+          let r = 0,
+            g = 0,
+            b = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            r += data[i] / 256;
+            g += data[i + 1] / 256;
+            b += data[i + 2] / 256;
+          }
+          const t = performance.now();
+          if (r < 50 || r < 1.25 * g || r < 1.3 * b || g < 5 || g > 245) {
+            start = 0;
+            samples = [];
+            explain("Cover the rear lens", "Use bright light. Keep the lens covered lightly and hold still.");
+            return;
+          }
+          if (!start) start = t;
+          if (t - start < 2500) {
+            explain("Hold still", "Waiting for the camera exposure to settle.");
+            return;
+          }
+          samples.push([t, g]);
+          const elapsed = t - start - 2500;
+          explain(
+            "Measuring pulse",
+            Math.max(0, Math.ceil(15 - elapsed / 1000)) + " seconds left · Hold still.",
+            elapsed / 150,
+          );
+          if (elapsed >= 15000) {
+            const hr = pulse(samples);
+            if (hr)
+              end(
+                s,
+                "≈ " + hr + " bpm",
+                "Experimental camera estimate. Verify independently before saving.",
+                { hr, notes: "Camera pulse estimate · experimental" },
+              );
+            else
+              end(
+                s,
+                "No reliable estimate",
+                "Unstable or weak signal. Use a monitor or enter a manual pulse.",
+              );
+          }
+        }
+        s.timer = setInterval(() => {
+          try {
+            frame();
+          } catch {
+            end(s, "Camera stopped", "Could not process frames.");
+          }
+        }, 25);
+      }
+      for (let [id, fn] of Object.entries({ motion, camera, bluetooth }))
+        $(id).onclick = async () => {
+          let s = begin(id);
+          if (!s) return;
+          try {
+            await fn(s);
+          } catch {
+            end(
+              s,
+              "Sensor unavailable",
+              "Check access, device compatibility and permissions. No entry saved.",
+            );
+          }
+        };
+
+      const fictional = (() => {
+        const DEFAULT_PROFILE = {
+          // Dosing
+          carbRatio: 12, // g carbs per unit of insulin
+          corrFactor: 50, // mg/dL blood sugar drop per unit (correction factor)
+          targetBG: 100, // target blood sugar, mg/dL
+          insulinDur: 4, // base insulin duration, hours
+          lowBG: 70, // low threshold, mg/dL
+          highBG: 180, // high threshold, mg/dL
+          basalRate: 0.8, // basal insulin rate, units/hr (pump or long-acting background)
+          maxDose: 50, // hard cap for a single suggested/logged bolus, units
+          // Injection site absorption multipliers — per-dose, stored per log entry.
+          // Abdomen = fastest; thigh = slowest due to lower local blood flow.
+          siteMult_abdomen: 1.0,
+          siteMult_thigh: 0.75,
+          siteMult_arm: 0.85,
+          siteMult_other: 0.9,
+          // Demographics (affect η₀ baseline sensitivity)
+          bmi: 22, // body mass index, kg/m²
+          BMI_ref: 22, // reference BMI for penalty calculations
+          HR_ref: 70, // reference resting heart rate, bpm
+          age: 35, // years — older age gradually reduces insulin sensitivity
+          sex: "other", // 'M' | 'F' | 'other' — sex-based sensitivity offset
+        };
+
+        // Physiologic model coefficients — advanced / for clinicians.
+        const DEFAULT_SIM_PARAMS = {
+          // -- Absorption (k_abs) -----------------------------------------------------
+          k_abs0: 0.8, // hr⁻¹  baseline absorption rate constant
+          alpha: 0.05, // BMI absorption penalty (how much extra BMI slows absorption)
+          beta: 0.5, // HR boost coefficient (faster pulse → faster absorption)
+          beta_max: 0.6, // ceiling on the HR effect (prevents runaway)
+          gamma: 0.08, // activity boost per MET
+          delta: 0.3, // sleep absorption slowdown (0 = no effect, 1 = maximum)
+          // -- Clearance (PK) --------------------------------------------------------
+          k_clear: 0.5, // hr⁻¹  plasma clearance rate
+          // -- Sensitivity (S_eff) ---------------------------------------------------
+          theta: 0.07, // BMI sensitivity penalty
+          sigma_bg: 80, // mg/dL  width of the BG→sensitivity Gaussian curve
+          kappa: 0.05, // exercise sensitivity boost per MET
+          d_dawn: 0.3, // dawn effect strength (0–1) — applied when user flags dawn phenomenon
+          rho: 0.05, // how much a recent low blunts insulin response
+          sigma_h: 0.025, // how much a recent high reduces insulin response
+          eta: 0.2, // sleep sensitivity reduction (0 = none, 1 = maximum)
+          eta_q: 0.5, // sleep quality amplifier (poor quality makes eta worse)
+          // -- Age & sex baseline adjustments (3.1) ----------------------------------
+          age_penalty: 0.07, // sensitivity lost per decade over age 30 (0–1 scale)
+          sex_factor_F: 0.95, // female insulin-need multiplier (< 1 = slightly less insulin needed)
+          // -- Travel / routine disruption (3.2) -------------------------------------
+          travel_sens_penalty: 0.2, // fractional sensitivity reduction during travel/disruption
+          travel_uncertainty: 0.3, // uncertainty band growth rate (mg/dL per hour of projection)
+          // -- Alcohol (4.1) ---------------------------------------------------------
+          alcohol_hep_suppress: 0.3, // fraction by which alcohol suppresses hepatic glucose output
+          alcohol_gastric_slow: 0.2, // fraction by which alcohol slows gastric emptying rate
+          alcohol_sens_effect: 0.1, // direct sensitivity perturbation (slight reduction at level 1)
+          // -- Stimulants (4.2) ------------------------------------------------------
+          stim_sens_penalty: 0.2, // adenosine-antagonism / epinephrine → reduces insulin sensitivity
+          stim_hep_boost: 0.1, // glycogenolysis from mild adrenaline → transient G_prod increase
+          // -- Depressants (4.3) -----------------------------------------------------
+          depress_sleep_amplify: 0.3, // amplifies sleep-related sensitivity reduction
+          depress_gastric_slow: 0.15, // CNS/smooth-muscle relaxation slows gastric emptying
+          // -- Nicotine (4.4) --------------------------------------------------------
+          nicotine_util_penalty: 0.15, // vasoconstriction → impairs peripheral glucose disposal
+          // -- THC / Cannabis (4.5) --------------------------------------------------
+          thc_gastric_slow: 0.25, // CB1 receptor activation in ENS → slows gastric motility
+          // -- Stress & illness (NEW — Tier 1) ---------------------------------------
+          h_U: 0.15, // stress → counterregulatory pressure on sensitivity
+          h_K: 0.25, // illness → counterregulatory pressure on sensitivity
+          // -- Hydration (NEW — Tier 1) ----------------------------------------------
+          h_hd: 0.08, // dehydration → reduced absorption reliability
+          // -- Glucose dynamics (projection) -----------------------------------------
+          G_prod: 0.0, // mg/dL/hr net glucose production (0 = basal is covered)
+          k_basal: 0.008, // hr⁻¹  pull toward target BG (mean reversion)
+          // -- State variable decay constants (hours) --------------------------------
+          tau_ex: 3, // exercise effect half-life
+          tau_low: 4, // low-BG memory half-life
+          tau_high: 6, // high-BG memory half-life
+          // -- Fat & protein delayed glucose (2.1) -----------------------------------
+          fat_factor: 0.1, // mg/dL-equivalent glucose per gram fat
+          prot_factor: 0.2, // mg/dL-equivalent glucose per gram protein
+          lambda_FP: 0.3, // hr⁻¹  decay/release rate of fat-protein glucose reservoir
+          // -- Meal type & fiber absorption slowing (2.2) ----------------------------
+          meal_slow_fast: 1.0, // carb absorption multiplier — fast carbs
+          meal_slow_mixed: 0.7, // carb absorption multiplier — mixed meal
+          meal_slow_hfp: 0.4, // carb absorption multiplier — high fat/protein
+          fiber_slow_low: 1.0, // fiber absorption multiplier — low fiber
+          fiber_slow_med: 0.8, // fiber absorption multiplier — medium fiber
+          fiber_slow_high: 0.6, // fiber absorption multiplier — high fiber
+          // -- Uncertainty scoring (5.1) --------------------------------------------
+          // U(t) = (1 + sum_i w_i*S_i) * u_base * sqrt(t)  — widens the confidence band
+          u_base: 18, // base ±mg/dL band width per √hour at U_scalar=1
+          u_stress: 0.3, // stress (0–3, normalised to 0–1) contribution
+          u_illness: 0.5, // illness toggle contribution
+          u_travel: 0.4, // travel-day contribution (circadian misalignment)
+          u_overlap: 0.25, // each active meal reservoir adds this to the scalar
+          u_substances: 0.15, // per unit of summed substance level
+          u_iob: 0.1, // per unit of plasma insulin (Q_p, capped at 5u)
+          // -- Gastric emptying reservoir (2.3) -------------------------------------
+          k_ge_base: 2.0, // hr⁻¹  base gastric emptying rate
+          k_ge_fat_factor: 0.3, // fat fraction penalty on gastric emptying
+          k_ge_prot_factor: 0.2, // protein fraction penalty on gastric emptying
+          k_ge_fiber_factor: 0.2, // (reserved) fiber penalty on gastric emptying
+          k_carb_abs: 1.5, // mg/dL/g/hr  gut→blood glucose absorption rate
+          // -- Nonlinear PK model (BloodGlucoseInsulinModel) ----------------------------
+          k_a_max: 0.03, // min⁻¹  max saturable subcutaneous absorption rate
+          K_M: 5.0, // U      Michaelis-Menten half-saturation constant
+        };
+        function clamp(x, lo, hi) {
+          return Math.max(lo, Math.min(hi, x));
+        }
+
+        // Linear interpolation between a and b by factor t ∈ [0,1].
+        function lerp(a, b, t) {
+          return a + (b - a) * clamp(t, 0, 1);
+        }
+
+        // Gaussian bell curve: 1 at x=mu, falls off with width sigma.
+        function gauss(x, mu, sigma) {
+          return Math.exp(-Math.pow(x - mu, 2) / (2 * sigma * sigma));
+        }
+
+        // Parse a number safely; return fallback if the result is NaN or ≤ 0.
+        function safeNum(v, fallback = 0) {
+          const n = parseFloat(v);
+          return isNaN(n) ? fallback : n;
+        }
+        function kClearPerHour(sim) {
+          return Math.max(0.001, safeNum(sim.k_clear, 0.5));
+        }
+        function calcKabs(inp, profile, sim) {
+          const { bmi, hr, pa, sleep, sleepQ, hydration, carbs = 0, mealType = 0, fiberClass = 0 } = inp;
+
+          // BMI penalty: extra body mass slows subcutaneous absorption.
+          const fBMI = Math.exp(-sim.alpha * Math.max(0, bmi - profile.BMI_ref));
+
+          // Heart rate boost: elevated pulse increases blood flow to the injection site.
+          const rawHR = 1 + (sim.beta * (hr - profile.HR_ref)) / profile.HR_ref;
+          const fHR = clamp(rawHR, 1 - sim.beta_max, 1 + sim.beta_max);
+
+          // Activity boost: movement drives faster absorption.
+          const fPA = 1 + sim.gamma * Math.max(0, pa);
+
+          // Sleep penalty: absorption slows during sleep; poor quality deepens the effect.
+          const qualityAmplifier = sleep ? 1 + sim.eta_q * (1 - sleepQ / 4) : 1;
+          const fSleep = Math.max(0.05, 1 - sim.delta * sleep * qualityAmplifier);
+
+          // Hydration: dehydration reduces reliability of absorption.
+          const fHydration = 1 - sim.h_hd * hydration;
+
+          // Meal type & fiber slow factors (2.2): when a meal is present, the gastric
+          // content slows effective insulin–glucose interplay in the absorption window.
+          const mealSlowLookup = [sim.meal_slow_fast, sim.meal_slow_mixed, sim.meal_slow_hfp];
+          const fiberSlowLookup = [sim.fiber_slow_low, sim.fiber_slow_med, sim.fiber_slow_high];
+          const fMealSlow = carbs > 0 ? (mealSlowLookup[mealType] ?? 1.0) : 1.0;
+          const fFiberSlow = carbs > 0 ? (fiberSlowLookup[fiberClass] ?? 1.0) : 1.0;
+
+          const mult = fBMI * fHR * fPA * fSleep * fHydration * fMealSlow * fFiberSlow;
+          return {
+            kabs: sim.k_abs0 * mult,
+            kabs_mult: mult,
+            fBMI,
+            fHR,
+            fPA,
+            fSleep,
+            fHydration,
+            fMealSlow,
+            fFiberSlow,
+          };
+        }
+
+        // -- C2. Sensitivity multiplier S_eff(t) --------------------------------------
+        // Returns how strongly 1 unit of insulin lowers blood sugar right now.
+        //
+        // η₀ — demographic baseline: age and sex are slow-moving profile constants
+        // that set the ceiling for how sensitive the patient can ever be.
+        // Dynamic factors then modulate η₀ up or down in real time.
+        //
+        // Model:
+        //   η0 = corrFactor * fBMI * fAge * fSex
+        //   S_eff = η0 * fBG * fEx * fDawn * fLow * fHigh * fSlp * fStress * fIllness * fTravel
+        function calcSeff(inp, sv, profile, sim) {
+          const { bmi, bg, sleep, sleepQ, stress, illness, travelDay = 0 } = inp;
+          const { E_ex, L, H } = sv;
+
+          // -- Demographic baseline (η₀ factors) ------------------------------------
+          // BMI penalty: excess adiposity reduces receptor-level sensitivity.
+          const fBMI = Math.exp(-sim.theta * Math.max(0, bmi - profile.BMI_ref));
+
+          // Age penalty: ~0.07 per decade after 30 — reflects declining muscle mass
+          // and intracellular lipid accumulation independent of BMI.
+          const fAge = Math.max(0.1, 1 - (sim.age_penalty * Math.max(0, profile.age - 30)) / 10);
+
+          // Sex-based offset: females tend toward slightly higher peripheral sensitivity.
+          // sex_factor_F is configured as insulin need (< 1 = less insulin needed), so
+          // sensitivity moves in the opposite direction.
+          const fSex = profile.sex === "F" ? 1 / Math.max(0.01, sim.sex_factor_F) : 1.0;
+
+          // Composite demographic baseline.
+          const eta0 = profile.corrFactor * fBMI * fAge * fSex;
+
+          // -- Dynamic real-time factors ---------------------------------------------
+          // BG-level effect: sensitivity peaks near target BG, falls on both sides.
+          const fBG = gauss(bg, profile.targetBG, sim.sigma_bg);
+
+          // Exercise boost from accumulated activity memory.
+          const fEx = 1 + sim.kappa * E_ex;
+
+          // Dawn phenomenon (5.1 manual): user explicitly flags that they are waking from sleep
+          // and experiencing the cortisol/GH surge. Replaces the old time-of-day cosine model.
+          const fDawn = inp.dawnEffect ? 1 - sim.d_dawn : 1.0;
+
+          // Recent-low memory: a prior hypo blunts the next insulin dose.
+          const fLow = 1 / (1 + sim.rho * L);
+
+          // Recent-high memory: persistent hyperglycemia reduces insulin effectiveness.
+          const fHigh = 1 / (1 + sim.sigma_h * H);
+
+          // Sleep: reduces sensitivity; poor quality amplifies the reduction.
+          // Depressants (4.3) further amplify the sleep effect via deepened CNS depression.
+          const depressantLevel = inp.depressantLevel ?? 0;
+          const qualityAmplifier = sleep ? 1 + sim.eta_q * (1 - sleepQ / 4) : 1;
+          const depressAmp = 1 + (sim.depress_sleep_amplify ?? 0) * depressantLevel;
+          const fSlp = Math.max(0.05, 1 - sim.eta * sleep * qualityAmplifier * depressAmp);
+
+          // Stress counterregulatory pressure (U).
+          const fStress = 1 / (1 + sim.h_U * stress);
+
+          // Illness counterregulatory pressure (K).
+          const fIllness = 1 / (1 + sim.h_K * illness);
+
+          // Travel / routine disruption (3.2).
+          const fTravel = 1 / (1 + sim.travel_sens_penalty * travelDay);
+
+          // Alcohol (4.1): at moderate to heavy intake, peripheral glucose utilisation is
+          // partially blunted (reduced muscle uptake) while hepatic output is suppressed
+          // separately in the ODE. The net sensitivity effect is a small direct reduction.
+          const alcoholLevel = inp.alcoholLevel ?? 0;
+          const fAlcohol = 1 - sim.alcohol_sens_effect * alcoholLevel;
+
+          // Stimulants (4.2): caffeine / prescribed stimulants trigger epinephrine release via
+          // adenosine receptor antagonism, acutely reducing insulin sensitivity 15–30%.
+          const stimulantLevel = inp.stimulantLevel ?? 0;
+          const fStimulant = 1 / (1 + sim.stim_sens_penalty * stimulantLevel);
+
+          // Nicotine (4.4): vasoconstriction impairs peripheral glucose disposal at the
+          // receptor level — studies show ~15–20% reduction in insulin-mediated uptake.
+          const nicotineLevel = inp.nicotineLevel ?? 0;
+          const fNicotine = 1 / (1 + sim.nicotine_util_penalty * nicotineLevel);
+
+          const dynamicMult =
+            fBG *
+            fEx *
+            fDawn *
+            fLow *
+            fHigh *
+            fSlp *
+            fStress *
+            fIllness *
+            fTravel *
+            fAlcohol *
+            fStimulant *
+            fNicotine;
+          // seff_mult includes all factors so the displayed percentage is complete.
+          const seff_mult = fBMI * fAge * fSex * dynamicMult;
+
+          return {
+            seff: eta0 * dynamicMult,
+            seff_mult,
+            eta0,
+            fBMI,
+            fAge,
+            fSex,
+            fBG,
+            fEx,
+            fDawn,
+            fLow,
+            fHigh,
+            fSlp,
+            fStress,
+            fIllness,
+            fTravel,
+            fAlcohol,
+            fStimulant,
+            fNicotine,
+          };
+        }
+        function simulateProjection(
+          startG,
+          pkState,
+          sv0,
+          currentInputs,
+          profile,
+          sim,
+          hoursAhead = 4,
+          mealState = {},
+        ) {
+          const DT = 5 / 60;
+          const steps = Math.round(hoursAhead / DT);
+          const tNow = 8;
+          const kS = profile.corrFactor * kClearPerHour(sim);
+
+          let { Q_sc, Q_p } = pkState;
+          let { E_ex, L, H } = sv0;
+          let G = startG;
+
+          // Initialise meal absorption state (2.1 + 2.3).
+          let delayedMeal = mealState.delayedMeal ?? 0;
+          let D_g = mealState.D_g ?? 0;
+          let R_c = mealState.R_c ?? 0;
+
+          const travelDay = currentInputs.travelDay ?? 0;
+          const alcoholLevel = currentInputs.alcoholLevel ?? 0;
+          const stimulantLevel = currentInputs.stimulantLevel ?? 0;
+          const depressantLevel = currentInputs.depressantLevel ?? 0;
+          const nicotineLevel = currentInputs.nicotineLevel ?? 0;
+          const thcLevel = currentInputs.thcLevel ?? 0;
+
+          // Gastric-emptying rate for the current meal context (constant over projection).
+          const mT = currentInputs.mealType ?? 0;
+          const fC = currentInputs.fiberClass ?? 0;
+          const fat_g = currentInputs.fat_g ?? 0;
+          const protein_g = currentInputs.protein_g ?? 0;
+          const carbs_ctx = currentInputs.carbs ?? 0;
+          const totalMacro = fat_g + protein_g + carbs_ctx;
+          const fatNorm = fat_g / (totalMacro + 1);
+          const protNorm = protein_g / (totalMacro + 1);
+          const mealTypeFactor = [sim.meal_slow_fast, sim.meal_slow_mixed, sim.meal_slow_hfp][mT] ?? 1.0;
+          const fiberFactor = [sim.fiber_slow_low, sim.fiber_slow_med, sim.fiber_slow_high][fC] ?? 1.0;
+          const k_ge =
+            sim.k_ge_base *
+            mealTypeFactor *
+            fiberFactor *
+            (1 - sim.k_ge_fat_factor * fatNorm) *
+            (1 - sim.k_ge_prot_factor * protNorm) *
+            (1 - sim.alcohol_gastric_slow * alcoholLevel) * // 4.1 alcohol slows gastric emptying
+            (1 - sim.depress_gastric_slow * depressantLevel) * // 4.3 CNS relaxation
+            (1 - sim.thc_gastric_slow * thcLevel); // 4.5 CB1 activation slows motility
+
+          // 4.1 Hepatic glucose output is suppressed by alcohol: the liver prioritises
+          // ethanol metabolism over gluconeogenesis, removing the background glucose drip.
+          // 4.2 Stimulants transiently boost G_prod via glycogenolysis (mild adrenaline surge).
+          const G_prod_eff =
+            sim.G_prod * (1 - sim.alcohol_hep_suppress * alcoholLevel) -
+            sim.alcohol_hep_suppress * alcoholLevel * 0.4 + // net negative contribution
+            sim.stim_hep_boost * stimulantLevel; // 4.2 glycogenolysis boost
+
+          // -- 5.1 Uncertainty scalar U — weighted sum of all active stressors -----
+          // U_scalar is time-invariant; the band width grows as U_scalar * u_base * sqrt(t)
+          // so compounding errors widen exponentially with horizon, as they do clinically.
+          const substanceSum = alcoholLevel + stimulantLevel + depressantLevel + nicotineLevel + thcLevel;
+          const overlapScore =
+            ((mealState.D_g ?? 0) > 5 ? 1 : 0) +
+            ((mealState.R_c ?? 0) > 5 ? 0.5 : 0) +
+            ((mealState.delayedMeal ?? 0) > 5 ? 0.5 : 0);
+          const iobContrib = Math.min(pkState.Q_p ?? 0, 5);
+          const U_scalar =
+            1 +
+            (sim.u_stress ?? 0.3) * ((currentInputs.stress ?? 0) / 3) +
+            (sim.u_illness ?? 0.5) * (currentInputs.illness ?? 0) +
+            (sim.u_travel ?? 0.4) * travelDay +
+            (sim.u_overlap ?? 0.25) * overlapScore +
+            (sim.u_substances ?? 0.15) * substanceSum +
+            (sim.u_iob ?? 0.1) * iobContrib;
+
+          const pts = [
+            {
+              t: 0,
+              G: Math.round(G),
+              Qp: Math.round(Q_p * 100) / 100,
+              u: 0,
+              band_upper: Math.round(G),
+              band_lower: Math.round(G),
+            },
+          ];
+
+          for (let i = 1; i <= steps; i++) {
+            const tHr = (((tNow + i * DT) % 24) + 24) % 24;
+            const inp = {
+              bmi: currentInputs.bmi,
+              hr: currentInputs.hr,
+              pa: currentInputs.pa,
+              sleep: currentInputs.sleep,
+              sleepQ: currentInputs.sleepQ,
+              hydration: currentInputs.hydration,
+              stress: currentInputs.stress,
+              illness: currentInputs.illness,
+              travelDay, // 3.2
+              alcoholLevel, // 4.1
+              stimulantLevel, // 4.2
+              depressantLevel, // 4.3
+              nicotineLevel, // 4.4
+              thcLevel, // 4.5
+              bg: G,
+              timeHour: tHr,
+            };
+
+            const km = calcKabs(inp, profile, sim);
+            const sm = calcSeff(inp, { E_ex, L, H }, profile, sim);
+            const ka = km.kabs;
+
+            // Basal delivery adds a small continuous input to the subcutaneous pool.
+            const basalInput = profile.basalRate;
+
+            // Insulin PK.
+            const dQsc = -ka * Q_sc + basalInput;
+            const dQp = ka * Q_sc - kClearPerHour(sim) * Q_p;
+            const insulinEffect = kS * sm.seff_mult * Q_p;
+
+            // 2.1 Fat/protein delayed release — reservoir decays into glucose.
+            const fpRelease = delayedMeal * (1 - Math.exp(-sim.lambda_FP * DT));
+
+            // 2.3 Gastric emptying — stomach→gut→blood.
+            const dDg = -k_ge * D_g;
+            const dRc = k_ge * D_g - sim.k_carb_abs * R_c;
+            const carbGlucoseRate = sim.k_carb_abs * R_c;
+
+            // Net glucose rate.
+            const dG =
+              G_prod_eff -
+              insulinEffect -
+              sim.k_basal * (G - profile.targetBG) +
+              carbGlucoseRate +
+              fpRelease / DT;
+
+            const dEex = (currentInputs.pa - E_ex) / sim.tau_ex;
+            const dL = (Math.max(0, profile.lowBG - G) - L) / sim.tau_low;
+            const dH = (Math.max(0, G - profile.highBG) - H) / sim.tau_high;
+
+            // Euler update.
+            Q_sc = Math.max(0, Q_sc + dQsc * DT);
+            Q_p = Math.max(0, Q_p + dQp * DT);
+            G = clamp(G + dG * DT, 40, 500);
+            E_ex = Math.max(0, E_ex + dEex * DT);
+            L = Math.max(0, L + dL * DT);
+            H = Math.max(0, H + dH * DT);
+            delayedMeal = Math.max(0, delayedMeal - fpRelease);
+            D_g = Math.max(0, D_g + dDg * DT);
+            R_c = Math.max(0, R_c + dRc * DT);
+
+            if (i % 6 === 0) {
+              // 5.1 Uncertainty band grows as U_scalar * u_base * sqrt(tElapsed).
+              // A √t profile matches the diffusion-like compounding of prediction error
+              // (biologically: each uncertain step adds variance, not a fixed offset).
+              const tElapsed = i * DT;
+              const u = Math.round(U_scalar * (sim.u_base ?? 18) * Math.sqrt(tElapsed));
+              pts.push({
+                t: i * DT,
+                G: Math.round(G),
+                Qp: Math.round(Q_p * 100) / 100,
+                u,
+                band_upper: Math.min(500, Math.round(G + u)),
+                band_lower: Math.max(40, Math.round(G - u)),
+                U_scalar,
+              });
+            }
+          }
+          return { pts, U_scalar };
+        }
+        function modelError(x, y, minutes) {
+          // Only completed CGM pairs can enter the scoring adapter. No access to diary entries.
+          if (
+            ![30, 60, 120].includes(minutes) ||
+            ![x.t, y.t, x.glucose, y.glucose].every(Number.isFinite) ||
+            y.t > Date.now() ||
+            x.t + minutes * minute > Date.now() ||
+            Math.abs(y.t - x.t - minutes * minute) > 5 * minute
+          )
+            throw Error("Incomplete pair");
+          const p = DEFAULT_PROFILE,
+            s = DEFAULT_SIM_PARAMS;
+          const context = {
+            bmi: p.bmi,
+            hr: p.HR_ref,
+            pa: 0,
+            sleep: 0,
+            sleepQ: 4,
+            hydration: 0,
+            stress: 0,
+            illness: 0,
+          };
+          // Steady-state compartments for fixed basal input at rest. No presumed meal or bolus.
+          const pk = {
+            Q_sc: p.basalRate / calcKabs(context, p, s).kabs,
+            Q_p: p.basalRate / kClearPerHour(s),
+          };
+          const pts = simulateProjection(
+            x.glucose,
+            pk,
+            { E_ex: 0, L: 0, H: 0 },
+            context,
+            p,
+            s,
+            minutes / 60,
+            {},
+          ).pts;
+          return pts.at(-1).G - y.glucose;
+        }
+        function synthetic(mode) {
+          const profile = { ...DEFAULT_PROFILE },
+            sim = { ...DEFAULT_SIM_PARAMS };
+          const v = simulateProjection(
+            140,
+            { Q_sc: 0.7, Q_p: 0.45 },
+            { E_ex: 0, L: 0, H: 0 },
+            {
+              bmi: 22,
+              hr: mode ? 92 : 70,
+              pa: mode ? 2.5 : 0,
+              sleep: 0,
+              sleepQ: 3,
+              hydration: 0,
+              stress: 0,
+              illness: 0,
+            },
+            profile,
+            sim,
+            4,
+            { D_g: 15 },
+          );
+          return v.pts.map((p) => [p.t, p.G - 140]);
+        }
+
+        return Object.assign(synthetic, { modelError });
+      })();
+      // v13.3 Nightscout history path. Read only, no invented timestamps or profile writes.
+      const minute = 60000,
+        H = 60 * minute;
+      let client = null;
+      function nsRow(e, now, windowed = true) {
+        if (!e || (e.type && e.type !== "sgv") || (e.units && !/^mg\/?dl$/i.test(e.units))) return null;
+        let t = e.date ?? e.mills;
+        if (t == null && typeof e.dateString === "string" && /(Z|[+-]\d\d:\d\d)$/.test(e.dateString))
+          t = Date.parse(e.dateString);
+        if (
+          !Number.isSafeInteger(t) ||
+          t < 946684800000 ||
+          t > now ||
+          (windowed && now - t > 90 * day) ||
+          !Number.isInteger(e.sgv) ||
+          e.sgv < 20 ||
+          e.sgv > 600
+        )
+          return null;
+        return { id: "ns-" + t, timestamp: new Date(t).toISOString(), cgm: e.sgv, source: "Nightscout" };
+      }
+      function refreshStatus() {
+        const list = entries.filter((x) => x.source),
+          r = list[0],
+          age = r ? Date.now() - Date.parse(r.timestamp) : Infinity;
+        $("readout").textContent = r
+          ? "Nightscout · " +
+            (age > 15 * minute || age < 0 ? "STALE · " : "") +
+            r.cgm +
+            " mg/dL · " +
+            fmt(r.timestamp)
+          : "";
+        $("archive").textContent = list.length
+          ? list.length + " samples · " + fmt(list.at(-1).timestamp) + " – " + fmt(r.timestamp)
+          : "No Nightscout data yet.";
+        $("linkState").textContent = client ? "Sync on" : "Local";
+        $("connect").disabled = !!client || blocked;
+        $("refresh").disabled = !client || client.busy;
+        $("disconnect").disabled = !client;
+        $("clearNS").disabled = !!client || !list.length;
+        $("host").disabled = $("token").disabled = !!client;
+      }
+      function disconnect() {
+        const c = client;
+        client = null;
+        if (c) {
+          clearInterval(c.timer);
+          c.ctrl?.abort();
+          c.token = "";
+        }
+        $("token").value = "";
+        $("network").textContent = "Disconnected · stored readings retained.";
+        refreshStatus();
+      }
+      async function poll(c, first = false) {
+        if (!c || c !== client || c.busy || blocked) return;
+        c.busy = true;
+        c.ctrl = new AbortController();
+        const timer = setTimeout(() => c.ctrl.abort(), 18000);
+        refreshStatus();
+        $("network").textContent = "Reading Nightscout…";
+        try {
+          const url = new URL("/api/v1/entries/sgv.json", c.url);
+          url.searchParams.set("count", first ? "1000" : "288");
+          if (c.token) url.searchParams.set("token", c.token);
+          const res = await fetch(url, {
+            signal: c.ctrl.signal,
+            mode: "cors",
+            credentials: "omit",
+            redirect: "error",
+            referrerPolicy: "no-referrer",
+            cache: "no-store",
+          });
+          if (!res.ok) throw Error();
+          const raw = await res.json();
+          if (c !== client) return;
+          if (!Array.isArray(raw) || raw.length > 2000) throw Error();
+          const known = new Map(entries.map((r) => [r.id, r])),
+            now = Date.now(),
+            added = [],
+            conflict = new Set();
+          let skipped = 0;
+          for (const x of raw) {
+            const r = nsRow(x, now);
+            if (!r) {
+              skipped++;
+              continue;
+            }
+            const prev = known.get(r.id);
+            if (prev) {
+              if (prev.cgm !== r.cgm) conflict.add(r.id);
+              continue;
+            }
+            known.set(r.id, r);
+            added.push(r);
+          }
+          const ok = added.filter((r) => !conflict.has(r.id));
+          if (ok.length) {
+            // Reserve local space for manual entries. Never drop existing records automatically.
+            if ((snapshot || "").length + JSON.stringify(ok).length > 2100000) {
+              $("network").textContent =
+                "Sync paused to preserve diary space. Back up first, disconnect and clear synced history to resume.";
+              return;
+            }
+            commit([...entries, ...ok]);
+          }
+          $("network").textContent =
+            "Last check " +
+            new Date().toLocaleTimeString() +
+            " · " +
+            ok.length +
+            " new · " +
+            skipped +
+            " invalid or outside window · " +
+            conflict.size +
+            " conflicting timestamps skipped. " +
+            (raw.length ? "" : "No entries returned.");
+        } catch (e) {
+          if (c === client)
+            $("network").textContent =
+              "Sync failed. Check site, read permission, CORS, network and free storage. Verify your CGM separately.";
+        } finally {
+          clearTimeout(timer);
+          if (c === client) {
+            c.busy = false;
+            refreshStatus();
+          }
+        }
+      }
+      $("connect").onclick = () => {
+        try {
+          const u = new URL($("host").value.trim());
+          if (
+            u.protocol !== "https:" ||
+            u.username ||
+            u.password ||
+            u.pathname !== "/" ||
+            u.search ||
+            u.hash ||
+            client
+          )
+            throw Error();
+          if (
+            !confirm(
+              "Read glucose from " + u.origin + "? Confirm it belongs to the same person as this diary.",
+            )
+          )
+            return;
+          const c = (client = { url: u.origin, token: $("token").value.trim() });
+          $("token").value = "";
+          c.timer = setInterval(() => {
+            if (!document.hidden) poll(c);
+          }, 5 * minute);
+          poll(c, true);
+        } catch {
+          $("network").textContent = "Use an HTTPS address without a path, username, token or query.";
+        }
+      };
+      $("disconnect").onclick = disconnect;
+      $("refresh").onclick = () => poll(client);
+      window.addEventListener("pagehide", disconnect);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) {
+          refreshStatus();
+          poll(client);
+        }
+      });
+      $("clearNS").onclick = () => {
+        if (!client && confirm("Remove all Nightscout samples? Your manual logs will stay."))
+          try {
+            commit(entries.filter((x) => !x.source));
+          } catch (e) {
+            say(e.message);
+          }
+      };
+      function isWork(r) {
+        return ["Hard", "Physical work", "Moderate"].includes(r.activity);
+      }
+      function motionInfo(r) {
+        if (r.sensor !== "motion") return null;
+        const m = /^Phone motion · (\d+) s moving \/ (\d+) s sampled/.exec(r.notes);
+        return m && +m[2] >= 5 && +m[1] <= +m[2] ? +m[1] / +m[2] : null;
+      }
+      function drawHistory(now) {
+        const hours = +$("spanHours").value,
+          end = $("past").value ? Math.min(now, +new Date($("past").value + "T23:59:59.999")) : now;
+        const start = end - hours * H,
+          rows = entries.filter((r) => Date.parse(r.timestamp) >= start && Date.parse(r.timestamp) <= end);
+        const { fusedSeries: line, rawSeries: raw } = c4_buildActualGlucoseSource(rows, null, 1, 999);
+        const top = line.reduce((m, p) => Math.max(m, p.glucose), Math.max(260, ...raw.cgm.map((p) => p.y)));
+        const X = (t) => 32 + (314 * (t - start)) / (end - start),
+          Y = (g) => 147 - (131 * g) / top;
+        let svg =
+          '<svg viewBox="0 0 354 237" aria-label="Recorded glucose and events" role="img" fill="#afc0d7" font-size="10">';
+        svg +=
+          '<rect x="32" width="314" y="' + Y(180) + '" height="' + (Y(70) - Y(180)) + '" fill="#10403f"/>';
+        for (let v of [70, 180, top]) svg += '<text y="' + Y(v) + '">' + v + "</text>";
+        for (let i = 0; i < line.length; i++) {
+          const p = line[i],
+            prev = line[i - 1];
+          if (prev && p.t - prev.t <= 10 * minute && p.type === "cgm" && prev.type === "cgm")
+            svg +=
+              '<path stroke="#42cddd" fill="none" d="M' +
+              X(prev.t) +
+              " " +
+              Y(prev.glucose) +
+              " L" +
+              X(p.t) +
+              " " +
+              Y(p.glucose) +
+              '"/>';
+        }
+        for (const [type, pts] of Object.entries(raw))
+          for (const p of pts) {
+            const x = X(p.x),
+              y = Y(p.y);
+            svg +=
+              type === "fingerstick"
+                ? '<path fill="#ffc86d" d="M' + x + " " + (y - 4) + 'l4 4 -4 4 -4 -4z"/>'
+                : '<circle fill="#45d7ec" r="1.8" cx="' + x + '" cy="' + y + '"/>';
+          }
+        ["▲", "H", "L", "W"].forEach((symbol, i) => {
+          svg += '<text x="8" y="' + (165 + i * 14) + '">' + symbol + "</text>";
+          for (const r of rows)
+            if ([r.carbs || r.meal, r.humalog, r.lantus, isWork(r) || r.sensor === "motion"][i])
+              svg +=
+                '<circle fill="' +
+                ["#f1b555", "#c1a2ff", "#ffa5be", "#53dfb4"][i] +
+                '" r="3" cx="' +
+                X(Date.parse(r.timestamp)) +
+                '" cy="' +
+                (161 + i * 14) +
+                '"/>';
+        });
+        for (let i = 0; i <= 4; i++) {
+          const d = new Date(start + (i * (end - start)) / 4);
+          svg +=
+            '<text x="' +
+            X(+d) +
+            '" y="230" text-anchor="' +
+            (i === 0 ? "start" : i === 4 ? "end" : "middle") +
+            '">' +
+            (hours >= 72
+              ? d.toLocaleDateString(undefined, { month: "short", day: "numeric" })
+              : d.toTimeString().slice(0, 5)) +
+            "</text>";
+        }
+        $("plot").innerHTML = svg + "</svg>";
+        $("plot").append(
+          element("p", fmt(start) + " – " + fmt(end) + " · " + line.length + " glucose timestamps"),
+        );
+      }
+      $("today").onclick = () => {
+        $("past").value = "";
+        drawHistory(Date.now());
+      };
+      $("past").onchange = $("spanHours").onchange = () => drawHistory(Date.now());
+      function mid(a) {
+        const x = a.slice().sort((a, b) => a - b);
+        return (x[Math.floor((x.length - 1) / 2)] + x[Math.floor(x.length / 2)]) / 2;
+      }
+      function nearest(data, t, before = false) {
+        let lo = 0,
+          hi = data.length;
+        while (lo < hi) {
+          let i = (lo + hi) >> 1;
+          if (data[i].t < t) lo = i + 1;
+          else hi = i;
+        }
+        return [data[lo - 1], data[lo]]
+          .filter((x) => x && (!before || x.t <= t) && Math.abs(x.t - t) <= 5 * minute)
+          .sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t))[0];
+      }
+      function replay(cgm, minutes) {
+        let modelAbs = 0,
+          modelBias = 0,
+          n = 0,
+          abs = 0,
+          bias = 0,
+          base = 0,
+          last = -Infinity;
+        for (const x of cgm) {
+          if (x.t - last < 30 * minute) continue;
+          const prev = nearest(cgm, x.t - 15 * minute),
+            target = x.t + minutes * minute;
+          if (!prev || cgm.at(-1).t < target) continue;
+          const y = nearest(cgm, target);
+          if (!y || prev.segment !== y.segment) continue;
+          const forecast = x.glucose + ((x.glucose - prev.glucose) * 30 * minute) / (x.t - prev.t);
+          const err = forecast - y.glucose;
+          const model = fictional.modelError(x, y, minutes);
+          modelAbs += Math.abs(model);
+          modelBias += model;
+          last = x.t;
+          n++;
+          abs += Math.abs(err);
+          bias += err;
+          base += Math.abs(x.glucose - y.glucose);
+        }
+        return {
+          n,
+          modelMAE: n ? modelAbs / n : null,
+          modelBias: n ? modelBias / n : null,
+          mae: n ? abs / n : null,
+          bias: n ? bias / n : null,
+          baseline: n ? base / n : null,
+        };
+      }
+      function pearson(pairs) {
+        if (pairs.length < 5) return null;
+        const mean = (i) => pairs.reduce((n, p) => n + p[i], 0) / pairs.length;
+        const x = mean(0),
+          y = mean(1);
+        let xx = 0,
+          yy = 0,
+          xy = 0;
+        for (const [a, b] of pairs) {
+          xx += (a - x) ** 2;
+          yy += (b - y) ** 2;
+          xy += (a - x) * (b - y);
+        }
+        return xx > 1e-10 && yy > 1e-10 ? Math.max(-1, Math.min(1, xy / Math.sqrt(xx * yy))) : null;
+      }
+      function analyze(log, now, days) {
+        const start = now - days * day,
+          all = log.filter((r) => Date.parse(r.timestamp) <= now && Date.parse(r.timestamp) >= start - day);
+        const events = all.filter((r) => !r.source).map((r) => ({ ...r, t: Date.parse(r.timestamp) }));
+        const series = c4_buildFusedSeries(
+          all
+            .filter((r) => r.cgm != null && Date.parse(r.timestamp) >= start)
+            .map((r) => ({ timestamp: r.timestamp, cgm: r.cgm })),
+        );
+        let segment = 0;
+        series.forEach((x, i) => {
+          if (i && x.t - series[i - 1].t > 10 * minute) segment++;
+          x.segment = segment;
+        });
+        const motionPairs = [],
+          work = new Map(),
+          responses = new Map(),
+          pair = (map, k, v) => {
+            if (!map.has(k)) map.set(k, []);
+            map.get(k).push(v);
+          };
+        let corrections = 0,
+          matched = 0;
+        for (const r of events) {
+          if (r.t < start) continue;
+          const motion = motionInfo(r),
+            kind =
+              motion !== null
+                ? motion >= 0.5
+                  ? "Phone moving ≥50%"
+                  : "Phone moving <50%"
+                : isWork(r)
+                  ? "Physical activity"
+                  : r.activity;
+          const correction = r.reason === "Correction" && r.humalog;
+          if (correction) corrections++;
+          if (!kind && !correction) continue;
+          const a = nearest(series, r.t, true);
+          if (!a) continue;
+          if (kind && now >= r.t + 2 * H) {
+            const b = nearest(series, r.t + 2 * H);
+            if (b) {
+              pair(work, kind, b.glucose - a.glucose);
+              if (motion !== null) motionPairs.push([motion, b.glucose - a.glucose]);
+            }
+          }
+          if (!correction || now < r.t + 4 * H) continue;
+          if (
+            events.some(
+              (e) => Math.abs(e.t - r.t) <= 4 * H && (e.meal || e.carbs > 0 || (e !== r && e.humalog)),
+            )
+          )
+            continue;
+          const b = nearest(series, r.t + 4 * H);
+          if (!b) continue;
+          const prior = events.filter((e) => e.t <= r.t && r.t - e.t <= day);
+          const context = prior.some(isWork)
+            ? "recent activity"
+            : prior.some((e) => e.activity === "Rest")
+              ? "rest logged"
+              : "activity unknown";
+          pair(responses, r.humalog + " U logged · " + context, a.glucose - b.glucose);
+          matched++;
+        }
+        return {
+          motionPairs,
+          work,
+          responses,
+          matched,
+          corrections,
+          series,
+          metrics: [30, 60, 120].map((m) => replay(series, m)),
+        };
+      }
+      function stat(id, label, value) {
+        const row = element("div", null, "stat");
+        row.append(element("small", label), element("b", value));
+        $(id).append(row);
+      }
+      function review(now) {
+        const a = analyze(entries, now, +$("period").value);
+        $("coverage").textContent =
+          a.series.length +
+          " CGM samples · " +
+          a.matched +
+          " of " +
+          a.corrections +
+          " correction entries matched.";
+        for (let [id, map] of [
+          ["exercise", a.work],
+          ["response", a.responses],
+        ]) {
+          $(id).replaceChildren();
+          if (!map.size)
+            stat(
+              id,
+              "Waiting for paired CGM readings",
+              id === "exercise"
+                ? "Log activity or save a motion session."
+                : "Label a recorded injection as Correction.",
+            );
+          for (let [k, v] of map)
+            stat(
+              id,
+              k + " · n = " + v.length,
+              v.length < 3 ? "Need " + (3 - v.length) + " more matched events" : mid(v).toFixed(1) + " mg/dL",
+            );
+        }
+        const coeff = pearson(a.motionPairs);
+        stat(
+          "exercise",
+          "Motion fraction vs. 2 h CGM change · n = " + a.motionPairs.length,
+          coeff === null ? "Requires 5+ varied paired sessions" : "Pearson r = " + coeff.toFixed(2),
+        );
+        $("scores").replaceChildren();
+        a.metrics.forEach((v, i) =>
+          stat(
+            "scores",
+            [30, 60, 120][i] + " min · " + v.n + " comparisons",
+            v.n < 3
+              ? "Insufficient continuous history"
+              : "Trend MAE " +
+                  v.mae.toFixed(1) +
+                  " · Bias " +
+                  v.bias.toFixed(1) +
+                  "\nModel MAE " +
+                  v.modelMAE.toFixed(1) +
+                  " · Bias " +
+                  v.modelBias.toFixed(1) +
+                  "\nNo-change MAE " +
+                  v.baseline.toFixed(1),
+          ),
+        );
+      }
+      $("period").onchange = () => review(Date.now());
+      for (const id of ["quiet", "active"])
+        $(id).onclick = () => {
+          const data = fictional(id === "active");
+          $("fiction").textContent = (id === "active" ? "Motion" : "Rest") + " · simulated change in mg/dL";
+          for (let [t, v] of data.filter(([t]) => Number.isInteger(t) && t > 0))
+            stat("fiction", t + " h", String(v));
+        };
+      render();
+      setInterval(() => {
+        if (!document.hidden) render();
+      }, 60000);
+    </script>
+  </body>
+</html>

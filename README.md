@@ -109,9 +109,9 @@ All simulation coefficients are documented inline in the source and are adjustab
 | `insulinDur` | 4 hr | Base insulin action duration |
 | `basalRate` | 0.8 U/hr | Background basal rate |
 | `k_abs0` | 0.80 hr⁻¹ | Baseline absorption rate constant |
-| `tau_ex` | 3 hr | Exercise effect decay half-life |
-| `tau_low` | 4 hr | Post-hypoglycaemia memory half-life |
-| `tau_high` | 6 hr | Post-hyperglycaemia memory half-life |
+| `tau_ex` | 3 hr | Exercise effect decay time constant (half-life ≈ 2.08 hr) |
+| `tau_low` | 4 hr | Post-hypoglycaemia memory time constant (half-life ≈ 2.77 hr) |
+| `tau_high` | 6 hr | Post-hyperglycaemia memory time constant (half-life ≈ 4.16 hr) |
 | `u_base` | 18 mg/dL | Base uncertainty band per √hour |
 
 ---

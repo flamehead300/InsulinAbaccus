@@ -1971,9 +1971,9 @@
           G_prod: 0.0, // mg/dL/hr net glucose production (0 = basal is covered)
           k_basal: 0.008, // hr⁻¹  pull toward target BG (mean reversion)
           // -- State variable decay constants (hours) --------------------------------
-          tau_ex: 3, // exercise effect half-life
-          tau_low: 4, // low-BG memory half-life
-          tau_high: 6, // high-BG memory half-life
+          tau_ex: 3, // hr  exercise effect time constant (half-life ≈ 2.08 h)
+          tau_low: 4, // hr  low-BG memory time constant (half-life ≈ 2.77 h)
+          tau_high: 6, // hr  high-BG memory time constant (half-life ≈ 4.16 h)
           // -- Fat & protein delayed glucose (2.1) -----------------------------------
           fat_factor: 0.1, // mg/dL-equivalent glucose per gram fat
           prot_factor: 0.2, // mg/dL-equivalent glucose per gram protein

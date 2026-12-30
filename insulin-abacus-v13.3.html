@@ -2011,9 +2011,9 @@
       G_prod: 0.0,    // mg/dL/hr net glucose production (0 = basal is covered)
       k_basal: 0.008,  // hr⁻¹  pull toward target BG (mean reversion)
       // -- State variable decay constants (hours) --------------------------------
-      tau_ex: 3,      // exercise effect half-life
-      tau_low: 4,      // low-BG memory half-life
-      tau_high: 6,      // high-BG memory half-life
+      tau_ex: 3,      // hr  exercise effect time constant (half-life ≈ 2.08 h)
+      tau_low: 4,      // hr  low-BG memory time constant (half-life ≈ 2.77 h)
+      tau_high: 6,      // hr  high-BG memory time constant (half-life ≈ 4.16 h)
       // -- Fat & protein delayed glucose (2.1) -----------------------------------
       fat_factor: 0.10, // mg/dL-equivalent glucose per gram fat
       prot_factor: 0.20, // mg/dL-equivalent glucose per gram protein
@@ -2503,11 +2503,11 @@
     // Two-compartment gut model: D_g (gut reservoir, g) → R_c (transit, g) → blood.
     //   dD_g/dt = –k_ge × D_g
     //   dR_c/dt =  k_ge × D_g – k_abs × R_c
-    // Returns blood glucose flux (g/hr) at each step for coupling to GlucoseSimulator.
+    // Returns blood glucose flux (mg/dL/hr) at each step for coupling to GlucoseSimulator.
     class CarbAbsorption {
       constructor({ k_ge = 2.0, k_abs = 1.5 } = {}) {
         this.k_ge = k_ge;  // hr⁻¹ gastric emptying rate
-        this.k_abs = k_abs; // hr⁻¹ gut→blood transfer rate
+        this.k_abs = k_abs; // mg/dL/g/hr  gut→blood rate (same convention as sim.k_carb_abs)
         this.D_g = 0;       // g   food in stomach/gut
         this.R_c = 0;       // g   glucose in transit to blood
       }
@@ -2524,7 +2524,7 @@
         const transfer = this.k_abs * this.R_c;
         this.D_g = Math.max(0, this.D_g + (-emptying) * dtHr);
         this.R_c = Math.max(0, this.R_c + (emptying - transfer) * dtHr);
-        return transfer; // g/hr entering blood
+        return transfer; // mg/dL/hr entering blood
       }
 
       getState() { return { gut: this.D_g, transit: this.R_c, total: this.D_g + this.R_c }; }
@@ -2563,15 +2563,16 @@
 
       // Advance by dtMin.
       // insulinEffect = PDLayer.currentEffect(P, S_active) — passed in by the orchestrator.
-      // carbFlux_gPerHr = g/hr of glucose entering from gut.
-      step(dtMin, { insulinEffect, carbFlux_gPerHr = 0 }) {
+      // carbRate_mgdlPerHr = mg/dL/hr of glucose entering from the gut.
+      step(dtMin, { insulinEffect, carbRate_mgdlPerHr = 0 }) {
         const dtHr = dtMin / 60;
         // Insulin-mediated disposal: ISF × k_e × insulinEffect  (mg/dL / hr)
         const disposal = this.baseISF * this.k_e * insulinEffect * 60;
         // Mean reversion toward target
         const reversion = this.k_basal * (this.G - this.targetGlucose);
-        // Carb absorption (g/hr × ~18 mg/dL per g for 5L glucose volume of distribution)
-        const carbEffect = carbFlux_gPerHr * 18;
+        // Carb absorption. k_abs already carries the mg/dL-per-gram conversion,
+        // matching sim.k_carb_abs in simulateProjection — do not scale it again here.
+        const carbEffect = carbRate_mgdlPerHr;
         const dG = (this.G_prod - disposal - reversion + carbEffect) * dtHr;
         this.G = Math.min(500, Math.max(40, this.G + dG));
         return this.G;
@@ -2714,9 +2715,9 @@
           const dt = Math.min(stepMin, durationMin - elapsed);
           pk.D += basal.step(dt);                                         // basal trickle into depot
           pk.step(dt);                                                     // insulin PK (pure)
-          const carbFlux = carbs.step(dt) * 60;                           // g/min → g/hr
+          const carbRate = carbs.step(dt);                                // mg/dL/hr already
           const insulinEffect = PDLayer.currentEffect(pk.P, S_active);    // PD: effect = P × S_active
-          glucose.step(dt, { insulinEffect, carbFlux_gPerHr: carbFlux });
+          glucose.step(dt, { insulinEffect, carbRate_mgdlPerHr: carbRate });
           elapsed += dt;
           if (elapsed >= nextOutput || elapsed >= durationMin) {
             pts.push({
@@ -3370,10 +3371,15 @@
         targetGlucose: profile.targetBG,
       });
       const cutoffMs = Date.now() - (profile.insulinDur ?? 4) * 2.5 * 3_600_000;
-      [...logs]
+      const dosed = [...logs]
         .filter(l => l.insulinDose > 0 && new Date(l.timestamp).getTime() >= cutoffMs)
-        .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp))
-        .forEach(log => model.addBolus(log.insulinDose, new Date(log.timestamp).getTime()));
+        .sort((a, b) => new Date(a.timestamp) - new Date(b.timestamp));
+      // The constructor starts the model clock at Date.now(). Rewind it to the first
+      // dose before replaying history: otherwise _advanceTo() sees every historical
+      // timestamp as already past, returns early, and each bolus lands in the depot
+      // with no decay — inflating IOB to the raw sum of all recent doses.
+      if (dosed.length) model.lastUpdateTime = new Date(dosed[0].timestamp).getTime();
+      dosed.forEach(log => model.addBolus(log.insulinDose, new Date(log.timestamp).getTime()));
       return model;
     }
 
